@@ -1,6 +1,5 @@
 //! Bounded command-run capture, diagnostic extraction, and run-to-run diffing.
 
-#[cfg(windows)]
 use memchr::{memchr, memmem::Finder};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
