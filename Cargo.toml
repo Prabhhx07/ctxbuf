@@ -1,6 +1,6 @@
 [package]
 name = "ctxbuf"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Local indexed context buffer for AI coding agents: SQLite FTS5/zstd recall, tree-sitter chunking, secret/SSRF/IPI guards, diagnostic diffs, and bounded MCP output."
