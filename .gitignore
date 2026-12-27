@@ -1,0 +1,10 @@
+/target
+/.ctxbuf
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.bak.*
+.DS_Store
+Thumbs.db
