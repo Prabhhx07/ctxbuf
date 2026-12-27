@@ -1,4 +1,5 @@
 use crate::adapters::install_target;
+use crate::format::{apply_color_policy, color_enabled};
 use crate::handoff::build_handoff_packet;
 use crate::mcp::run_mcp_stdio;
 use crate::store::ContextModeStore;
@@ -29,6 +30,17 @@ Usage:
   ctxbuf --help | -h                             Print this help
 ";
 
+/// Print `text` to stdout, stripping ANSI escapes when `NO_COLOR` is set
+/// or stdout is not a TTY (see [`crate::format::color_enabled`]).
+fn print_stdout(text: &str) {
+    print!("{}", apply_color_policy(text, color_enabled()));
+}
+
+/// Like [`print_stdout`], with a trailing newline.
+fn println_stdout(text: &str) {
+    println!("{}", apply_color_policy(text, color_enabled()));
+}
+
 fn home_dir() -> Result<PathBuf, String> {
     env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .filter(|v| !v.is_empty())
@@ -58,11 +70,11 @@ pub fn dispatch_main() -> i32 {
             0
         }
         "--version" | "-V" | "-v" | "version" => {
-            println!("ctxbuf {VERSION}");
+            println_stdout(&format!("ctxbuf {VERSION}"));
             0
         }
         "--help" | "-h" | "help" => {
-            print!("{HELP}");
+            print_stdout(HELP);
             0
         }
         "capture" | "recent" | "show" | "diff" | "log" | "search" | "index" => {
@@ -109,7 +121,7 @@ pub fn dispatch_main() -> i32 {
             match install_target(&target, &home, &bin) {
                 Ok(files) => {
                     for f in files {
-                        println!("updated: {f}");
+                        println_stdout(&format!("updated: {f}"));
                     }
                     0
                 }
@@ -125,7 +137,7 @@ pub fn dispatch_main() -> i32 {
             let write = args.iter().any(|a| a == "--write");
             match build_handoff_packet(&mut store, &cwd, None, None, write) {
                 Ok(pkt) => {
-                    println!("{}", pkt.markdown);
+                    println_stdout(&pkt.markdown);
                     0
                 }
                 Err(e) => {
@@ -144,17 +156,17 @@ pub fn dispatch_main() -> i32 {
             match sub {
                 "show" => match store.get_checkpoint(&cwd.to_string_lossy()) {
                     Some(cp) => {
-                        println!("{}", serde_json::to_string_pretty(&cp).unwrap_or_default());
+                        println_stdout(&serde_json::to_string_pretty(&cp).unwrap_or_default());
                         0
                     }
                     None => {
-                        println!("No checkpoint recorded for this worktree.");
+                        println_stdout("No checkpoint recorded for this worktree.");
                         0
                     }
                 },
                 "clear" => {
                     store.clear_checkpoint(&cwd.to_string_lossy());
-                    println!("Checkpoint cleared.");
+                    println_stdout("Checkpoint cleared.");
                     0
                 }
                 other => {
