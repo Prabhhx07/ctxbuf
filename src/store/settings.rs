@@ -309,7 +309,13 @@ impl ContextModeStore {
             .iter()
             .map(|e| e.trim().to_ascii_lowercase())
             .filter(|e| !e.is_empty())
-            .map(|e| if e.starts_with('.') { e } else { format!(".{e}") })
+            .map(|e| {
+                if e.starts_with('.') {
+                    e
+                } else {
+                    format!(".{e}")
+                }
+            })
             .filter(|e| seen.insert(e.clone()))
             .collect();
         let serialized = serde_json::to_string(&clean_list).unwrap_or_else(|_| "[]".to_string());
@@ -325,7 +331,11 @@ impl ContextModeStore {
         clean_list
     }
 
-    pub fn add_custom_exempt_extension(&mut self, ext: &str, session_id: Option<&str>) -> Vec<String> {
+    pub fn add_custom_exempt_extension(
+        &mut self,
+        ext: &str,
+        session_id: Option<&str>,
+    ) -> Vec<String> {
         let mut list = self.get_custom_exempt_extensions(session_id);
         let clean = ext.trim().to_ascii_lowercase();
         if clean.is_empty() {
@@ -406,14 +416,24 @@ impl ContextModeStore {
             .iter()
             .map(|e| e.trim().to_ascii_lowercase())
             .filter(|e| !e.is_empty())
-            .map(|e| if e.starts_with('.') { e } else { format!(".{e}") })
+            .map(|e| {
+                if e.starts_with('.') {
+                    e
+                } else {
+                    format!(".{e}")
+                }
+            })
             .filter(|e| seen.insert(e.clone()))
             .collect();
 
         let mut active_cats = Vec::new();
         let mut cat_exts = HashSet::new();
         for cat in FILE_CATEGORIES {
-            if cat.extensions.iter().any(|e| clean_list.iter().any(|c| c == e)) {
+            if cat
+                .extensions
+                .iter()
+                .any(|e| clean_list.iter().any(|c| c == e))
+            {
                 active_cats.push(cat.id.to_string());
                 for &e in cat.extensions {
                     cat_exts.insert(e);

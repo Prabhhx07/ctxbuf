@@ -31,7 +31,10 @@ fn extract_lowercase_filename(path: &Path) -> Option<String> {
 /// Template files (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `.env.schema`)
 /// and public SSH keys are explicitly allowed and return `None`.
 pub fn is_sensitive_path(path: &Path) -> Option<&'static str> {
-    let norm = path.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let norm = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
     if norm == ".aws/credentials"
         || norm.ends_with("/.aws/credentials")
         || norm == ".kube/config"
@@ -282,9 +285,7 @@ fn is_placeholder_secret(val: &str) -> bool {
 
 fn re_dotted_code_ident() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"^[a-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$").unwrap()
-    })
+    RE.get_or_init(|| Regex::new(r"^[a-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$").unwrap())
 }
 
 fn looks_like_unquoted_code_expr(val: &str) -> bool {

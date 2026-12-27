@@ -15,7 +15,11 @@ pub fn sniff_format_head(content: &str) -> &'static str {
     if head.starts_with("diff --git ") || head.starts_with("--- a/") {
         return "diff";
     }
-    let lower_prefix: String = head.chars().take(64).collect::<String>().to_ascii_lowercase();
+    let lower_prefix: String = head
+        .chars()
+        .take(64)
+        .collect::<String>()
+        .to_ascii_lowercase();
     if lower_prefix.starts_with("<!doctype html")
         || lower_prefix.starts_with("<html")
         || lower_prefix.starts_with("<?xml")
@@ -34,23 +38,29 @@ pub fn sniff_format_head(content: &str) -> &'static str {
         .collect();
 
     // Check log timestamp/level prefixes BEFORE json (e.g. `[2026-11-21 12:00:00] [INFO] ...` starts with `[`)
-    let log_hits = non_empty
-        .iter()
-        .filter(|l| looks_like_log_line(l))
-        .count();
+    let log_hits = non_empty.iter().filter(|l| looks_like_log_line(l)).count();
     if log_hits >= 2 || (non_empty.len() == 1 && log_hits == 1) {
         return "log";
     }
 
     // Check JSONL: >= 2 non-empty lines starting with '{'
-    if non_empty.len() >= 2 && non_empty.iter().all(|l| l.starts_with('{') && l.ends_with('}')) {
+    if non_empty.len() >= 2
+        && non_empty
+            .iter()
+            .all(|l| l.starts_with('{') && l.ends_with('}'))
+    {
         return "jsonl";
     }
     if head.starts_with('{') {
         return "json";
     }
-    if head.starts_with('[') {
-        let after = head[1..].trim_start().as_bytes().first().copied().unwrap_or(b']');
+    if let Some(rest) = head.strip_prefix('[') {
+        let after = rest
+            .trim_start()
+            .as_bytes()
+            .first()
+            .copied()
+            .unwrap_or(b']');
         if matches!(after, b'{' | b'"' | b'[' | b']' | b'-' | b't' | b'f' | b'n')
             || (after.is_ascii_digit() && !looks_like_log_line(head))
         {
@@ -87,7 +97,11 @@ fn looks_like_log_line(line: &str) -> bool {
     {
         return true;
     }
-    let upper: String = line.chars().take(24).collect::<String>().to_ascii_uppercase();
+    let upper: String = line
+        .chars()
+        .take(24)
+        .collect::<String>()
+        .to_ascii_uppercase();
     upper.contains("[INFO]")
         || upper.contains("[WARN]")
         || upper.contains("[ERROR]")

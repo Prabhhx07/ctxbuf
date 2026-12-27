@@ -513,7 +513,10 @@ fn extract_c_cpp(trimmed: &str, is_header: bool) -> Option<&'static str> {
     {
         return None;
     }
-    if is_header && trimmed.ends_with(';') && trimmed.contains('"') && !trimmed.contains("extern \"")
+    if is_header
+        && trimmed.ends_with(';')
+        && trimmed.contains('"')
+        && !trimmed.contains("extern \"")
     {
         return None;
     }
@@ -793,11 +796,9 @@ pub fn extract_outline(path: &Path, content: &str, max_bytes: usize) -> Option<S
     }
 
     #[cfg(feature = "treesitter")]
-    if let Some(skel) = crate::cast_chunker::extract_ast_skeleton(
-        &path.to_string_lossy(),
-        content,
-        max_bytes,
-    ) {
+    if let Some(skel) =
+        crate::cast_chunker::extract_ast_skeleton(&path.to_string_lossy(), content, max_bytes)
+    {
         return Some(skel);
     }
 

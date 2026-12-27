@@ -135,12 +135,10 @@ fn dot_i8_u8_scalar(a: &[i8], a_norm: f64, b_raw: &[u8]) -> f32 {
     let mut nb0 = 0i32;
     let mut nb1 = 0i32;
 
-    let a_chunks = a.chunks_exact(4);
-    let b_chunks = b_raw.chunks_exact(4);
-    let a_rem = a_chunks.remainder();
-    let b_rem = b_chunks.remainder();
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b_raw.as_chunks::<4>();
 
-    for (ac, bc) in a_chunks.zip(b_chunks) {
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
         let (a0, a1, a2, a3) = (ac[0] as i32, ac[1] as i32, ac[2] as i32, ac[3] as i32);
         let (b0, b1, b2, b3) = (
             bc[0] as i8 as i32,
@@ -221,7 +219,10 @@ impl StaticEmbedder {
             }
         } else if let Some(arr) = tok_json.pointer("/model/vocab").and_then(|v| v.as_array()) {
             for (idx, item) in arr.iter().enumerate() {
-                if let Some(tok) = item.as_array().and_then(|a| a.first()).and_then(|v| v.as_str())
+                if let Some(tok) = item
+                    .as_array()
+                    .and_then(|a| a.first())
+                    .and_then(|v| v.as_str())
                 {
                     vocab.insert(tok.to_string(), idx);
                 }

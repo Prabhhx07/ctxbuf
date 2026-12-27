@@ -1,5 +1,7 @@
 use crate::checkpoint::{WorktreeCheckpoint, normalize_worktree_display};
-use crate::executor::{DEFAULT_TIMEOUT_MS, execute_code_with_scrub, run_process, RunProcessOptions};
+use crate::executor::{
+    DEFAULT_TIMEOUT_MS, RunProcessOptions, execute_code_with_scrub, run_process,
+};
 use crate::markdown::{format_bytes, format_with_commas, truncate_utf8_bytes};
 use crate::store::{ContextModeStore, IndexContentParams, RecordEventParams};
 use chrono::{SecondsFormat, Utc};
@@ -464,7 +466,8 @@ pub fn call_tool(
                             .map(|h| format!("[L{}-L{}] {}", h.start_line, h.end_line, h.snippet))
                             .collect::<Vec<_>>()
                             .join("\n\n---\n\n");
-                        intent_matched = Some(truncate_utf8_bytes(&body, preview_cap_bytes).to_string());
+                        intent_matched =
+                            Some(truncate_utf8_bytes(&body, preview_cap_bytes).to_string());
                     }
                 }
                 if let Some(matched) = intent_matched {
@@ -472,10 +475,13 @@ pub fn call_tool(
                 } else if !res.ok && !raw_stderr.trim().is_empty() {
                     // Prioritize compiler/runtime errors at the tail of stderr (70%) + stdout head (30%).
                     let head_cap = (preview_cap_bytes * 3) / 10;
-                    let tail_cap = preview_cap_bytes.saturating_sub(head_cap).saturating_sub(32);
+                    let tail_cap = preview_cap_bytes
+                        .saturating_sub(head_cap)
+                        .saturating_sub(32);
                     let head = truncate_utf8_bytes(&raw_stdout, head_cap);
                     let mut tail_start = raw_stderr.len().saturating_sub(tail_cap);
-                    while tail_start < raw_stderr.len() && !raw_stderr.is_char_boundary(tail_start) {
+                    while tail_start < raw_stderr.len() && !raw_stderr.is_char_boundary(tail_start)
+                    {
                         tail_start += 1;
                     }
                     let tail = &raw_stderr[tail_start..];
@@ -575,12 +581,12 @@ pub fn call_tool(
             }
 
             let raw_combined = outputs.join("\n");
-            let combined = if crate::redact::is_protect_env_enabled(store) && !raw_combined.is_empty()
-            {
-                crate::redact::redact_secrets(&raw_combined).text
-            } else {
-                raw_combined
-            };
+            let combined =
+                if crate::redact::is_protect_env_enabled(store) && !raw_combined.is_empty() {
+                    crate::redact::redact_secrets(&raw_combined).text
+                } else {
+                    raw_combined
+                };
             let total_raw_bytes = combined.len();
             let batch_path = format!("ctx_batch_{}.log", Utc::now().timestamp_millis());
             let label = format!("batch: {} commands", cmd_list.len());
@@ -664,14 +670,8 @@ pub fn call_tool(
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("session");
-            let limit = args
-                .get("limit")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(5) as usize;
-            let offset = args
-                .get("offset")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0) as usize;
+            let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+            let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
             let reverse = args
                 .get("reverse")
                 .and_then(|v| v.as_bool())
@@ -726,7 +726,9 @@ pub fn call_tool(
             }
 
             let res_json = serde_json::to_value(&res).unwrap_or_else(|_| json!({}));
-            let returned_bytes = serde_json::to_string(&res_json).map(|s| s.len()).unwrap_or(0);
+            let returned_bytes = serde_json::to_string(&res_json)
+                .map(|s| s.len())
+                .unwrap_or(0);
             let ev_body = format!("ctx_search: {} hits", res.returned);
             let ev_path = res.path.as_deref().or(effective_path);
 
@@ -747,13 +749,12 @@ pub fn call_tool(
 
             let mut closest_paths: Vec<String> = Vec::new();
             let palace_hints: Vec<Value> = Vec::new();
-            if res.hits.is_empty() {
-                if let Ok(conn) = store.connection() {
-                    let hint = effective_path.unwrap_or_else(|| {
-                        queries.first().map(String::as_str).unwrap_or("")
-                    });
-                    closest_paths = crate::zero_hits::closest_indexed_paths(conn, hint, 3);
-                }
+            if res.hits.is_empty()
+                && let Ok(conn) = store.connection()
+            {
+                let hint = effective_path
+                    .unwrap_or_else(|| queries.first().map(String::as_str).unwrap_or(""));
+                closest_paths = crate::zero_hits::closest_indexed_paths(conn, hint, 3);
             }
 
             Ok(json!({
@@ -805,12 +806,18 @@ pub fn call_tool(
                 let completed = if cp_val.get("completed").is_some() {
                     str_vec_arg(cp_val, "completed")
                 } else {
-                    existing.as_ref().map(|c| c.completed.clone()).unwrap_or_default()
+                    existing
+                        .as_ref()
+                        .map(|c| c.completed.clone())
+                        .unwrap_or_default()
                 };
                 let files = if cp_val.get("files").is_some() {
                     str_vec_arg(cp_val, "files")
                 } else {
-                    existing.as_ref().map(|c| c.files.clone()).unwrap_or_default()
+                    existing
+                        .as_ref()
+                        .map(|c| c.files.clone())
+                        .unwrap_or_default()
                 };
                 let notes = cp_val
                     .get("notes")
@@ -931,12 +938,20 @@ pub fn call_tool(
             };
 
             let mut report_lines = vec![
-                "────────────────────────────────────────────────────────────────────────────────".to_string(),
+                "────────────────────────────────────────────────────────────────────────────────"
+                    .to_string(),
                 format!(" MCP client context-mode stats [session: {session_id}]"),
-                "────────────────────────────────────────────────────────────────────────────────".to_string(),
+                "────────────────────────────────────────────────────────────────────────────────"
+                    .to_string(),
                 format!("  Total Operations:      {}", s.calls),
-                format!("  Raw Data Handled:      {}", format_bytes(s.total_raw_bytes)),
-                format!("  Data Fed into LLM:     {}", format_bytes(s.total_returned_bytes)),
+                format!(
+                    "  Raw Data Handled:      {}",
+                    format_bytes(s.total_raw_bytes)
+                ),
+                format!(
+                    "  Data Fed into LLM:     {}",
+                    format_bytes(s.total_returned_bytes)
+                ),
                 format!(
                     "  Tokens Kept Out:       ~{} tokens ({})",
                     format_with_commas(s.tokens_kept_out),
@@ -944,7 +959,9 @@ pub fn call_tool(
                 ),
                 format!("  Reduction Rate:        {}% saved", s.savings_percent),
                 String::new(),
-                format!("  Active Read Cutoff:    {cutoff_str} (tool read cutoff, NOT LLM context window)"),
+                format!(
+                    "  Active Read Cutoff:    {cutoff_str} (tool read cutoff, NOT LLM context window)"
+                ),
                 format!("  Auto-Index Ceiling:    {auto_index_str} (auto-indexes files on block)"),
                 format!("  Exempt Categories:     {}", exempt_cats.join(", ")),
                 format!(
@@ -953,7 +970,10 @@ pub fn call_tool(
                 ),
             ];
             if !custom_exts.is_empty() {
-                report_lines.push(format!("  Custom Exemptions:     {}", custom_exts.join(", ")));
+                report_lines.push(format!(
+                    "  Custom Exemptions:     {}",
+                    custom_exts.join(", ")
+                ));
             }
             report_lines.extend([
                 String::new(),
@@ -967,7 +987,8 @@ pub fn call_tool(
                     render_bar(ratio, 28),
                     format_bytes(s.total_returned_bytes)
                 ),
-                "────────────────────────────────────────────────────────────────────────────────".to_string(),
+                "────────────────────────────────────────────────────────────────────────────────"
+                    .to_string(),
             ]);
 
             Ok(json!({

@@ -13,7 +13,10 @@ pub fn language_for_format(format: &str, path: &str) -> Option<(&'static str, La
             if lower.ends_with(".tsx") {
                 Some(("tsx", tree_sitter_typescript::LANGUAGE_TSX.into()))
             } else {
-                Some(("typescript", tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()))
+                Some((
+                    "typescript",
+                    tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+                ))
             }
         }
         "javascript" => Some(("javascript", tree_sitter_javascript::LANGUAGE.into())),
@@ -259,12 +262,7 @@ fn detect_ast_tags(text: &str) -> Vec<&'static str> {
     tags
 }
 
-fn collect_skeleton_lines(
-    node: Node<'_>,
-    src: &[u8],
-    depth: usize,
-    out: &mut Vec<String>,
-) {
+fn collect_skeleton_lines(node: Node<'_>, src: &[u8], depth: usize, out: &mut Vec<String>) {
     let kind = node.kind();
     let is_decl = is_skeleton_decl_kind(kind);
     if is_decl {
@@ -375,7 +373,10 @@ impl Engine {
 }
 "#;
         let out = extract_ast_skeleton("engine.rs", src, 2048).expect("ast skeleton");
-        assert!(out.contains("Imports: use std::fs::File;; use std::io::Read;") || out.contains("Imports: use std::fs::File;"));
+        assert!(
+            out.contains("Imports: use std::fs::File;; use std::io::Read;")
+                || out.contains("Imports: use std::fs::File;")
+        );
         assert!(out.contains("[pub]"));
         assert!(out.contains("[io]"));
         assert!(out.contains("L5-L7: pub struct Engine"));

@@ -91,8 +91,18 @@ pub fn install_target(target: &str, home: &Path, bin_path: &Path) -> Result<Vec<
                 .as_object_mut()
                 .unwrap();
             for (ev, matcher, sub, to) in [
-                ("PreToolUse", Some("Read|Bash|Edit|Write"), "pre-tool-use", 15u64),
-                ("PostToolUse", Some("Read|Bash|Edit|Write"), "post-tool-use", 5u64),
+                (
+                    "PreToolUse",
+                    Some("Read|Bash|Edit|Write"),
+                    "pre-tool-use",
+                    15u64,
+                ),
+                (
+                    "PostToolUse",
+                    Some("Read|Bash|Edit|Write"),
+                    "post-tool-use",
+                    5u64,
+                ),
                 ("SessionStart", None, "session-start", 10u64),
                 ("Stop", None, "stop", 5u64),
             ] {
@@ -146,8 +156,18 @@ pub fn install_target(target: &str, home: &Path, bin_path: &Path) -> Result<Vec<
                 .as_object_mut()
                 .unwrap();
             for (ev, matcher, sub, to) in [
-                ("PreToolUse", Some("Read|Bash|Edit|Write"), "pre-tool-use", 15u64),
-                ("PostToolUse", Some("Read|Bash|Edit|Write"), "post-tool-use", 5u64),
+                (
+                    "PreToolUse",
+                    Some("Read|Bash|Edit|Write"),
+                    "pre-tool-use",
+                    15u64,
+                ),
+                (
+                    "PostToolUse",
+                    Some("Read|Bash|Edit|Write"),
+                    "post-tool-use",
+                    5u64,
+                ),
                 ("SessionStart", None, "session-start", 10u64),
                 ("Stop", None, "stop", 5u64),
             ] {

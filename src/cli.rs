@@ -158,7 +158,9 @@ pub fn dispatch_main() -> i32 {
                     0
                 }
                 other => {
-                    eprintln!("error: unknown checkpoint subcommand '{other}' (expected show|clear)");
+                    eprintln!(
+                        "error: unknown checkpoint subcommand '{other}' (expected show|clear)"
+                    );
                     2
                 }
             }

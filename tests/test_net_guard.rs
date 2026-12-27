@@ -29,7 +29,12 @@ fn test_ssrf_blocks_private_loopback_and_metadata_ips() {
         assert!(validate_ip(ip).is_err(), "expected {raw} to be blocked");
     }
 
-    let allowed = ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700:4700::1111"];
+    let allowed = [
+        "1.1.1.1",
+        "8.8.8.8",
+        "93.184.216.34",
+        "2606:4700:4700::1111",
+    ];
     for raw in allowed {
         let ip: IpAddr = raw.parse().unwrap();
         assert!(validate_ip(ip).is_ok(), "expected {raw} to be allowed");

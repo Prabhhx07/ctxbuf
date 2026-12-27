@@ -115,10 +115,14 @@ pub fn mask_command_output(profile: &str, raw: &str, indexed_path: &str) -> Stri
 
     let mut out = String::new();
     if skipped_compile > 0 {
-        out.push_str(&format!("[tee-filter: collapsed {skipped_compile} compile/download lines]\n"));
+        out.push_str(&format!(
+            "[tee-filter: collapsed {skipped_compile} compile/download lines]\n"
+        ));
     }
     if skipped_ok > 0 {
-        out.push_str(&format!("[tee-filter: collapsed {skipped_ok} passing/noise lines]\n"));
+        out.push_str(&format!(
+            "[tee-filter: collapsed {skipped_ok} passing/noise lines]\n"
+        ));
     }
     for l in kept.into_iter().take(120) {
         out.push_str(l);

@@ -25,10 +25,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     )
     .unwrap();
     assert_eq!(exec_res["ok"], true);
-    assert!(exec_res["output"]
-        .as_str()
-        .unwrap()
-        .contains("CTXBUF_SANDBOX_OUTPUT_123"));
+    assert!(
+        exec_res["output"]
+            .as_str()
+            .unwrap()
+            .contains("CTXBUF_SANDBOX_OUTPUT_123")
+    );
     assert!(exec_res["path"].as_str().is_some());
 
     // 2. ctx_batch
@@ -44,10 +46,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     )
     .unwrap();
     assert_eq!(batch_res["commandsRun"], 2);
-    assert!(batch_res["content"]
-        .as_str()
-        .unwrap()
-        .contains("BATCH_SECOND_888"));
+    assert!(
+        batch_res["content"]
+            .as_str()
+            .unwrap()
+            .contains("BATCH_SECOND_888")
+    );
 
     // 3. ctx_search JIT auto-indexing
     let sample_file = tmp.path().join("physics.js");
@@ -69,10 +73,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     )
     .unwrap();
     assert!(!search1["hits"].as_array().unwrap().is_empty());
-    assert!(search1["hits"][0]["snippet"]
-        .as_str()
-        .unwrap()
-        .contains("calculateOrbitalVelocity"));
+    assert!(
+        search1["hits"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("calculateOrbitalVelocity")
+    );
     assert_eq!(search1["hits"][0]["path"], "physics.js");
 
     // 4. ctx_search JIT update when modified
@@ -93,10 +99,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     )
     .unwrap();
     assert!(!search2["hits"].as_array().unwrap().is_empty());
-    assert!(search2["hits"][0]["snippet"]
-        .as_str()
-        .unwrap()
-        .contains("calculateEscapeVelocity"));
+    assert!(
+        search2["hits"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("calculateEscapeVelocity")
+    );
 
     // 5. ctx_search directory path
     let sub_dir = tmp.path().join("sub");
@@ -115,10 +123,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     )
     .unwrap();
     assert!(!dir_res["hits"].as_array().unwrap().is_empty());
-    assert!(dir_res["hits"][0]["snippet"]
-        .as_str()
-        .unwrap()
-        .contains("SUPER_TOKEN_X99"));
+    assert!(
+        dir_res["hits"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("SUPER_TOKEN_X99")
+    );
 
     // 6. ctx_search with reverse: true for tail-first log searching
     let pad = "normal log info padding line\n".repeat(200);
@@ -142,10 +152,12 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     .unwrap();
     assert!(rev_res["hits"].as_array().unwrap().len() >= 2);
     assert_eq!(rev_res["reverse"], true);
-    assert!(rev_res["hits"][0]["snippet"]
-        .as_str()
-        .unwrap()
-        .contains("LATEST_FATAL_CRASH_PANIC"));
+    assert!(
+        rev_res["hits"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("LATEST_FATAL_CRASH_PANIC")
+    );
 
     // 7. ctx_stats
     let stats_res = call_tool(&mut store, "ctx_stats", &json!({}), &cwd, sid).unwrap();

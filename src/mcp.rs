@@ -94,10 +94,7 @@ fn send_error(out: &mut impl Write, id: &Value, code: i64, message: &str, data: 
 }
 
 fn resolve_effective_session_id(fallback: &str) -> String {
-    for var in [
-        "CTXBUF_SESSION_ID",
-        "CONVERSATION_ID",
-    ] {
+    for var in ["CTXBUF_SESSION_ID", "CONVERSATION_ID"] {
         if let Ok(val) = std::env::var(var) {
             let trimmed = val.trim();
             if !trimmed.is_empty() {
@@ -140,7 +137,13 @@ pub fn run_mcp_stdio(store: &mut ContextModeStore) {
         let msg: Value = match serde_json::from_str(trimmed) {
             Ok(v) => v,
             Err(err) => {
-                send_error(&mut out, &Value::Null, -32700, "Parse error", Some(json!(err.to_string())));
+                send_error(
+                    &mut out,
+                    &Value::Null,
+                    -32700,
+                    "Parse error",
+                    Some(json!(err.to_string())),
+                );
                 continue;
             }
         };
@@ -260,7 +263,13 @@ pub fn run_mcp_stdio(store: &mut ContextModeStore) {
 
             "tools/call" => {
                 let Some(p_obj) = params.and_then(|v| v.as_object()) else {
-                    send_error(&mut out, id, -32602, "Invalid params: expected object", None);
+                    send_error(
+                        &mut out,
+                        id,
+                        -32602,
+                        "Invalid params: expected object",
+                        None,
+                    );
                     continue;
                 };
 
@@ -335,43 +344,45 @@ pub fn run_mcp_stdio(store: &mut ContextModeStore) {
                 let effective_sid = resolve_effective_session_id(&current_session_id);
                 let max_reply_bytes = resolve_max_mcp_reply_bytes();
                 match call_tool(store, tool_name, &tool_args, &current_cwd, &effective_sid) {
-                    Ok(result) => {
-                        match format_tool_result_markdown(tool_name, &result) {
-                            Ok(md) => {
-                                let bounded = cap_mcp_reply(&md, max_reply_bytes);
-                                let mut resp_obj = json!({
-                                    "content": [
-                                        {
-                                            "type": "text",
-                                            "text": bounded
-                                        }
-                                    ],
-                                    "isError": false
-                                });
-                                if matches!(
-                                    tool_name,
-                                    "ctx_search" | "ctx_stats" | "ctx_doctor" | "ctx_resume" | "ctx_purge"
-                                ) && serde_json::to_string(&result)
-                                    .map(|s| s.len() <= 4096)
-                                    .unwrap_or(false)
-                                    && let Some(map) = resp_obj.as_object_mut()
-                                {
-                                    map.insert("structuredContent".to_string(), result);
-                                }
-                                send_response(&mut out, id, resp_obj);
+                    Ok(result) => match format_tool_result_markdown(tool_name, &result) {
+                        Ok(md) => {
+                            let bounded = cap_mcp_reply(&md, max_reply_bytes);
+                            let mut resp_obj = json!({
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": bounded
+                                    }
+                                ],
+                                "isError": false
+                            });
+                            if matches!(
+                                tool_name,
+                                "ctx_search"
+                                    | "ctx_stats"
+                                    | "ctx_doctor"
+                                    | "ctx_resume"
+                                    | "ctx_purge"
+                            ) && serde_json::to_string(&result)
+                                .map(|s| s.len() <= 4096)
+                                .unwrap_or(false)
+                                && let Some(map) = resp_obj.as_object_mut()
+                            {
+                                map.insert("structuredContent".to_string(), result);
                             }
-                            Err(err) => {
-                                send_response(
-                                    &mut out,
-                                    id,
-                                    json!({
-                                        "content": [{ "type": "text", "text": format!("Error: {err}") }],
-                                        "isError": true
-                                    }),
-                                );
-                            }
+                            send_response(&mut out, id, resp_obj);
                         }
-                    }
+                        Err(err) => {
+                            send_response(
+                                &mut out,
+                                id,
+                                json!({
+                                    "content": [{ "type": "text", "text": format!("Error: {err}") }],
+                                    "isError": true
+                                }),
+                            );
+                        }
+                    },
                     Err(tool_err) => {
                         send_response(
                             &mut out,

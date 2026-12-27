@@ -91,7 +91,10 @@ fn extract_cells(tr: &str) -> Vec<String> {
             (None, None) => break,
         };
         let raw = &tr[content_start..content_start + close_rel];
-        let clean = strip_tags(raw).split_whitespace().collect::<Vec<_>>().join(" ");
+        let clean = strip_tags(raw)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         cells.push(clean);
         pos = content_start + close_rel + 5;
     }

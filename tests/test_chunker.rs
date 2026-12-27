@@ -1,8 +1,8 @@
 use ctxbuf::chunker::{
     ChunkOptions, DEFAULT_HARD_CHUNK_BYTES, DEFAULT_SOFT_CHUNK_BYTES, chunk_brace_code,
-    chunk_content, chunk_css, chunk_diff, chunk_html_xml, chunk_json, chunk_logs,
-    chunk_markdown, chunk_python, chunk_ruby, chunk_shell, chunk_sql, chunk_toml_ini,
-    chunk_yaml, detect_format, generate_context_snippet,
+    chunk_content, chunk_css, chunk_diff, chunk_html_xml, chunk_json, chunk_logs, chunk_markdown,
+    chunk_python, chunk_ruby, chunk_shell, chunk_sql, chunk_toml_ini, chunk_yaml, detect_format,
+    generate_context_snippet,
 };
 
 #[test]
@@ -197,7 +197,12 @@ export function generateKeyPair(bits: number = 2048) {
   return { publicKey: "pub_" + bits, privateKey: "priv_" + bits };
 }
 "#;
-    let chunks = chunk_brace_code(ts_code, DEFAULT_SOFT_CHUNK_BYTES, "src/auth.ts", "typescript");
+    let chunks = chunk_brace_code(
+        ts_code,
+        DEFAULT_SOFT_CHUNK_BYTES,
+        "src/auth.ts",
+        "typescript",
+    );
     assert!(chunks.len() >= 2);
 
     let verify_method = chunks
@@ -284,7 +289,10 @@ namespace CloudEngine {
         .iter()
         .find(|c| c.text.contains("UploadBlockAsync"))
         .unwrap();
-    assert!(cs_method.context.contains("UploadBlockAsync") || cs_method.text.contains("UploadBlockAsync"));
+    assert!(
+        cs_method.context.contains("UploadBlockAsync")
+            || cs_method.text.contains("UploadBlockAsync")
+    );
 }
 
 #[test]
@@ -369,7 +377,11 @@ SELECT id, email FROM users WHERE created_at > NOW() - INTERVAL '30 days';
 "#;
     let sql_chunks = chunk_sql(sql, DEFAULT_SOFT_CHUNK_BYTES, "migration.sql");
     assert!(sql_chunks.len() >= 2);
-    assert!(sql_chunks.iter().any(|c| c.context.contains("CREATE TABLE")));
+    assert!(
+        sql_chunks
+            .iter()
+            .any(|c| c.context.contains("CREATE TABLE"))
+    );
     assert!(
         sql_chunks
             .iter()
@@ -397,7 +409,11 @@ fn test_chunk_configs_html_css_logs_diff() {
     let json_chunks = chunk_json(&json_text, 50, "package.json");
     assert!(json_chunks.len() >= 2);
     assert!(json_chunks.iter().any(|c| c.context.contains("scripts")));
-    assert!(json_chunks.iter().any(|c| c.context.contains("dependencies")));
+    assert!(
+        json_chunks
+            .iter()
+            .any(|c| c.context.contains("dependencies"))
+    );
 
     let yaml_text = r#"
 name: CI Pipeline
@@ -439,7 +455,11 @@ opt-level = 3
     let toml_chunks = chunk_toml_ini(toml_text, DEFAULT_SOFT_CHUNK_BYTES, "Cargo.toml");
     assert!(toml_chunks.len() >= 2);
     assert!(toml_chunks.iter().any(|c| c.context.contains("[package]")));
-    assert!(toml_chunks.iter().any(|c| c.context.contains("[dependencies]")));
+    assert!(
+        toml_chunks
+            .iter()
+            .any(|c| c.context.contains("[dependencies]"))
+    );
 
     let html = r#"
 <!DOCTYPE html>
@@ -501,7 +521,11 @@ opt-level = 3
         .iter()
         .find(|c| c.text.contains("Failed to connect to Redis upstream"))
         .unwrap();
-    assert!(err_chunk.text.contains("Caused by: ConnectionRefusedException"));
+    assert!(
+        err_chunk
+            .text
+            .contains("Caused by: ConnectionRefusedException")
+    );
     assert!(err_chunk.text.contains("... 15 more"));
     assert!(err_chunk.context.contains("[ERROR] Failed to connect"));
 
@@ -518,9 +542,7 @@ index 4b825dc..a79f123 100644
 "#;
     let diff_chunks = chunk_diff(patch, DEFAULT_SOFT_CHUNK_BYTES, "changes.diff");
     assert!(!diff_chunks.is_empty());
-    assert!(
-        diff_chunks[0].context.contains("diff --git") || diff_chunks[0].context.contains("@@")
-    );
+    assert!(diff_chunks[0].context.contains("diff --git") || diff_chunks[0].context.contains("@@"));
 }
 
 #[test]

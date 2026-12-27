@@ -130,7 +130,10 @@ fn test_format_execute_and_batch_truncation() {
     assert!(normal_brackets_md.contains("- **Language:** unknown"));
     assert!(normal_brackets_md.contains("- **Indexed Path:** _none_"));
     assert!(!normal_brackets_md.contains("> **Note:**"));
-    assert!(normal_brackets_md.contains("```text\nheader line\n\n... [normal trailing bracket text]\n```"));
+    assert!(
+        normal_brackets_md
+            .contains("```text\nheader line\n\n... [normal trailing bracket text]\n```")
+    );
 
     let notice_only_md = format_tool_result_markdown(
         "ctx_execute",
@@ -241,10 +244,14 @@ fn test_format_search_zero_and_hits() {
     assert!(hits_md.contains("- **Order:** reverse (tail-first) (`reverse: true`)"));
     assert!(hits_md.contains("- **Matches:** 2 of 4 (offset 2)"));
     assert!(hits_md.contains("### 1. `src/worker.py` (lines 10-15, ord 3)"));
-    assert!(hits_md.contains("- **Context:** `run_task()` | **RRF Score:** 0.0325 | **Matches:** 2"));
+    assert!(
+        hits_md.contains("- **Context:** `run_task()` | **RRF Score:** 0.0325 | **Matches:** 2")
+    );
     assert!(hits_md.contains("````python\ndef run_task():\n    return ```raw```\n````"));
     assert!(hits_md.contains("### 2. `notes.unknown` (lines 1-1, ord 0)"));
-    assert!(hits_md.contains("- **Context:** `Fallback Title` | **RRF Score:** 0.015 | **Matches:** 1"));
+    assert!(
+        hits_md.contains("- **Context:** `Fallback Title` | **RRF Score:** 0.015 | **Matches:** 1")
+    );
     assert!(hits_md.ends_with("_Empty snippet._"));
 }
 
@@ -314,7 +321,9 @@ fn test_format_resume_stats_doctor_purge_and_fallbacks() {
     assert!(summary_md.contains("- **Session:** `sess-1`"));
     assert!(summary_md.contains("- **Stats:** 3 calls | 5.0 KB saved (80%) | ~1280 tokens saved"));
     assert!(summary_md.contains("| dir\\|name file.log | file | 2.0 KB | 4 | 2026-11-26 |"));
-    assert!(summary_md.contains("| 1 | ctx_search | search | a\\|b | OK | 3.0 KB -> 512 B | agent |"));
+    assert!(
+        summary_md.contains("| 1 | ctx_search | search | a\\|b | OK | 3.0 KB -> 512 B | agent |")
+    );
 
     let stats_md = format_tool_result_markdown(
         "ctx_stats",
@@ -413,9 +422,17 @@ fn test_format_resume_stats_doctor_purge_and_fallbacks() {
     );
 
     for tool_name in KNOWN_TOOLS {
-        for invalid in [Value::Null, json!(42), json!("str"), json!(true), json!([1, 2])] {
+        for invalid in [
+            Value::Null,
+            json!(42),
+            json!("str"),
+            json!(true),
+            json!([1, 2]),
+        ] {
             let err = format_tool_result_markdown(tool_name, &invalid).unwrap_err();
-            assert!(err.contains(&format!("Tool \"{tool_name}\" expected a plain object result")));
+            assert!(err.contains(&format!(
+                "Tool \"{tool_name}\" expected a plain object result"
+            )));
         }
         let ok_md = format_tool_result_markdown(tool_name, &json!({})).unwrap();
         assert!(ok_md.starts_with(&format!("## {tool_name}")));

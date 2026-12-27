@@ -472,7 +472,6 @@ impl ContextModeStore {
     pub fn connection(&mut self) -> rusqlite::Result<&Connection> {
         self.open()
     }
-
 }
 
 impl ContextModeStore {
@@ -489,10 +488,7 @@ impl ContextModeStore {
             .to_string_lossy()
             .into_owned();
         let sid = p.session_id.filter(|s| !s.is_empty()).unwrap_or("default");
-        let wt = p
-            .worktree
-            .filter(|s| !s.is_empty())
-            .unwrap_or(&default_cwd);
+        let wt = p.worktree.filter(|s| !s.is_empty()).unwrap_or(&default_cwd);
         let ag = p.agent.filter(|s| !s.is_empty()).unwrap_or("agent");
         let k = p.kind.filter(|s| !s.is_empty()).unwrap_or("tool");
         let ok_int = if p.ok { 1 } else { 0 };
@@ -686,17 +682,19 @@ impl ContextModeStore {
             .filter_map(Result::ok)
             .filter(|(_, _, _, _, _, _, wt)| worktree_matches(wt, &norm_wt))
             .take(limit)
-            .map(|(path, label, kind, bytes_total, chunk_count, created_at, _)| {
-                json!({
-                    "id": path,
-                    "path": path,
-                    "label": label,
-                    "kind": kind,
-                    "bytes_total": bytes_total,
-                    "chunk_count": chunk_count,
-                    "created_at": created_at,
-                })
-            })
+            .map(
+                |(path, label, kind, bytes_total, chunk_count, created_at, _)| {
+                    json!({
+                        "id": path,
+                        "path": path,
+                        "label": label,
+                        "kind": kind,
+                        "bytes_total": bytes_total,
+                        "chunk_count": chunk_count,
+                        "created_at": created_at,
+                    })
+                },
+            )
             .collect();
 
         let mut e_stmt = conn.prepare(
@@ -726,7 +724,20 @@ impl ContextModeStore {
             .filter(|(_, _, _, _, _, _, _, _, _, _, _, wt)| worktree_matches(wt, &norm_wt))
             .take(limit)
             .map(
-                |(seq, tool, kind, key, path, ok, bytes, sandbox_bytes, returned_bytes, agent, created_at, _)| {
+                |(
+                    seq,
+                    tool,
+                    kind,
+                    key,
+                    path,
+                    ok,
+                    bytes,
+                    sandbox_bytes,
+                    returned_bytes,
+                    agent,
+                    created_at,
+                    _,
+                )| {
                     json!({
                         "seq": seq,
                         "tool": tool,
@@ -806,7 +817,11 @@ impl ContextModeStore {
         Ok(rows.filter_map(Result::ok).collect())
     }
 
-    pub fn get_stats(&mut self, session_id: Option<&str>, since_ts: Option<i64>) -> rusqlite::Result<StoreStats> {
+    pub fn get_stats(
+        &mut self,
+        session_id: Option<&str>,
+        since_ts: Option<i64>,
+    ) -> rusqlite::Result<StoreStats> {
         self.open()?;
         let sid = session_id.filter(|s| !s.is_empty()).unwrap_or("default");
         let conn = self.conn.as_ref().unwrap();
@@ -850,7 +865,15 @@ impl ContextModeStore {
                 [],
                 |row| row.get(0),
             )?;
-            (c, r.unwrap_or(0), ret.unwrap_or(0), k.unwrap_or(0), ts, tc.unwrap_or(0), unrec)
+            (
+                c,
+                r.unwrap_or(0),
+                ret.unwrap_or(0),
+                k.unwrap_or(0),
+                ts,
+                tc.unwrap_or(0),
+                unrec,
+            )
         } else if sid == "app"
             && let Some(ts_ms) = since_ts
         {
@@ -887,7 +910,15 @@ impl ContextModeStore {
                 params![since_iso, ts_ms],
                 |row| row.get(0),
             )?;
-            (c, r.unwrap_or(0), ret.unwrap_or(0), k.unwrap_or(0), ts, tc.unwrap_or(0), unrec)
+            (
+                c,
+                r.unwrap_or(0),
+                ret.unwrap_or(0),
+                k.unwrap_or(0),
+                ts,
+                tc.unwrap_or(0),
+                unrec,
+            )
         } else {
             let (c, r, ret, k): (i64, Option<i64>, Option<i64>, Option<i64>) = conn.query_row(
                 "SELECT
@@ -922,7 +953,15 @@ impl ContextModeStore {
                 params![sid],
                 |row| row.get(0),
             )?;
-            (c, r.unwrap_or(0), ret.unwrap_or(0), k.unwrap_or(0), ts, tc.unwrap_or(0), unrec)
+            (
+                c,
+                r.unwrap_or(0),
+                ret.unwrap_or(0),
+                k.unwrap_or(0),
+                ts,
+                tc.unwrap_or(0),
+                unrec,
+            )
         };
 
         let total_raw_bytes = (ev_raw + unrecorded_bytes).max(0) as u64;
@@ -993,9 +1032,13 @@ impl ContextModeStore {
                 "DELETE FROM sources WHERE created_at >= ?1 OR created_ts >= ?2",
                 params![since_iso, ts_ms],
             )?;
-            tx.execute("DELETE FROM events WHERE created_at >= ?1", params![since_iso])?;
+            tx.execute(
+                "DELETE FROM events WHERE created_at >= ?1",
+                params![since_iso],
+            )?;
             tx.commit()?;
-            let _ = conn.execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
+            let _ = conn
+                .execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
             return Ok(json!({ "ok": true, "purged": "app", "count": paths.len() }));
         }
 
@@ -1014,7 +1057,8 @@ impl ContextModeStore {
             tx.execute("DELETE FROM sources WHERE worktree = ?1", params![wt])?;
             tx.execute("DELETE FROM events WHERE worktree = ?1", params![wt])?;
             tx.commit()?;
-            let _ = conn.execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
+            let _ = conn
+                .execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
             return Ok(json!({ "ok": true, "purged": "worktree", "worktree": wt }));
         }
 
@@ -1031,7 +1075,8 @@ impl ContextModeStore {
         tx.execute("DELETE FROM sources WHERE session_id = ?1", params![sid])?;
         tx.execute("DELETE FROM events WHERE session_id = ?1", params![sid])?;
         tx.commit()?;
-        let _ = conn.execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
+        let _ =
+            conn.execute_batch("PRAGMA incremental_vacuum(500); PRAGMA wal_checkpoint(PASSIVE);");
         Ok(json!({ "ok": true, "purged": "session", "sessionId": sid }))
     }
 
@@ -1093,7 +1138,9 @@ impl ContextModeStore {
         self.open()?;
         let conn = self.conn.as_ref().unwrap();
         let before_size = fs::metadata(&self.db_path).map(|m| m.len()).unwrap_or(0);
-        let auto_vac: i64 = conn.query_row("PRAGMA auto_vacuum", [], |r| r.get(0)).unwrap_or(0);
+        let auto_vac: i64 = conn
+            .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+            .unwrap_or(0);
         if auto_vac != 2 {
             let _ = conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;");
         } else if full_vacuum {
@@ -1110,7 +1157,9 @@ impl ContextModeStore {
         let after_size = fs::metadata(&self.db_path).map(|m| m.len()).unwrap_or(0);
         let wal_path = PathBuf::from(format!("{}-wal", self.db_path.display()));
         let wal_size = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
-        let free_pages: i64 = conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap_or(0);
+        let free_pages: i64 = conn
+            .query_row("PRAGMA freelist_count", [], |r| r.get(0))
+            .unwrap_or(0);
         Ok(json!({
             "ok": true,
             "beforeBytes": before_size,
@@ -1187,7 +1236,11 @@ impl ContextModeStore {
         }))
     }
 
-    pub fn prune_stale_sources(&mut self, max_sources_per_session: usize, max_total_sources: usize) {
+    pub fn prune_stale_sources(
+        &mut self,
+        max_sources_per_session: usize,
+        max_total_sources: usize,
+    ) {
         if self.open().is_err() {
             return;
         }
@@ -1239,9 +1292,18 @@ impl ContextModeStore {
             }
         }
 
-        let _ = tx.execute("DELETE FROM hook_runs WHERE ts < ?1", params![hook_cutoff_ms]);
-        let _ = tx.execute("DELETE FROM events WHERE created_at < ?1", params![events_cutoff_iso]);
-        let _ = tx.execute("DELETE FROM url_cache WHERE fetched_ts < ?1", params![url_cutoff_ms]);
+        let _ = tx.execute(
+            "DELETE FROM hook_runs WHERE ts < ?1",
+            params![hook_cutoff_ms],
+        );
+        let _ = tx.execute(
+            "DELETE FROM events WHERE created_at < ?1",
+            params![events_cutoff_iso],
+        );
+        let _ = tx.execute(
+            "DELETE FROM url_cache WHERE fetched_ts < ?1",
+            params![url_cutoff_ms],
+        );
         let _ = tx.commit();
     }
 
@@ -1335,7 +1397,8 @@ impl ContextModeStore {
         };
 
         let mut durations: Vec<f64> = Vec::new();
-        let mut by_event: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut by_event: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
         let mut recent_errors: Vec<HookRunErrorSample> = Vec::new();
         let mut total_runs: usize = 0;
         let mut error_count: usize = 0;

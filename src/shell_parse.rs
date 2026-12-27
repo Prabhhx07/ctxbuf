@@ -20,7 +20,10 @@ fn split_shell_impl(raw_cmd: &str, split_single_pipe: bool) -> Vec<&str> {
     while i < bytes.len() {
         let b = bytes[i];
         if let Some(q) = quote {
-            if q == b'"' && b == b'\\' && i + 1 < bytes.len() && matches!(bytes[i + 1], b'"' | b'\\')
+            if q == b'"'
+                && b == b'\\'
+                && i + 1 < bytes.len()
+                && matches!(bytes[i + 1], b'"' | b'\\')
             {
                 i += 2;
                 continue;
@@ -147,7 +150,8 @@ pub fn strip_command_wrappers(tokens: &[String]) -> &[String] {
         }
         after_rtk = false;
 
-        if is_env_assignment_prefix(tok) || matches!(stem, "sudo" | "env" | "command" | "nohup" | "&")
+        if is_env_assignment_prefix(tok)
+            || matches!(stem, "sudo" | "env" | "command" | "nohup" | "&")
         {
             idx += 1;
         } else if stem == "rtk" {

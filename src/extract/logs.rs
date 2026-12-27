@@ -70,11 +70,16 @@ fn is_log_record_start(line: &str) -> bool {
         return false;
     }
     // Continuation lines (indented, stack frames, Caused by) stay attached to parent.
-    if line.starts_with(' ') || line.starts_with('\t') || trimmed.starts_with("at ") || trimmed.starts_with("Caused by:") {
+    if line.starts_with(' ')
+        || line.starts_with('\t')
+        || trimmed.starts_with("at ")
+        || trimmed.starts_with("Caused by:")
+    {
         return false;
     }
     let b = trimmed.as_bytes();
-    if b.len() >= 8 && b[0..4].iter().all(|c| c.is_ascii_digit()) && (b[4] == b'-' || b[4] == b'/') {
+    if b.len() >= 8 && b[0..4].iter().all(|c| c.is_ascii_digit()) && (b[4] == b'-' || b[4] == b'/')
+    {
         return true;
     }
     trimmed.starts_with('[')

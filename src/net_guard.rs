@@ -175,7 +175,9 @@ pub fn fetch_url_safe(
             req = req.header("If-None-Match", etag);
         }
 
-        let mut resp = req.call().map_err(|e| format!("HTTP request failed: {e}"))?;
+        let mut resp = req
+            .call()
+            .map_err(|e| format!("HTTP request failed: {e}"))?;
         let status = resp.status().as_u16();
 
         if matches!(status, 301 | 302 | 303 | 307 | 308) {

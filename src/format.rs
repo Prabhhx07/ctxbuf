@@ -34,10 +34,7 @@ fn split_truncation_notice(text: &str) -> (String, Option<String>) {
     {
         let candidate = normalized[idx + 2..].trim();
         if is_truncation_notice(candidate) {
-            return (
-                normalized[..idx].to_string(),
-                Some(candidate.to_string()),
-            );
+            return (normalized[..idx].to_string(), Some(candidate.to_string()));
         }
     }
     if !normalized.contains('\n') && is_truncation_notice(&normalized) {
@@ -85,7 +82,10 @@ fn u64_or(val: Option<&Value>, default: u64) -> u64 {
     match val {
         Some(v) => v
             .as_u64()
-            .or_else(|| v.as_f64().map(|f| if f >= 0.0 { f as u64 } else { default }))
+            .or_else(|| {
+                v.as_f64()
+                    .map(|f| if f >= 0.0 { f as u64 } else { default })
+            })
             .unwrap_or(default),
         None => default,
     }
@@ -110,8 +110,14 @@ fn format_execute(result: &Value) -> String {
         "## ctx_execute".to_string(),
         String::new(),
         format!("- **Status:** {status_str}"),
-        format!("- **Language:** {}", str_or(result.get("language"), "unknown")),
-        format!("- **Elapsed:** {} ms", num_display(result.get("elapsedMs"), "0")),
+        format!(
+            "- **Language:** {}",
+            str_or(result.get("language"), "unknown")
+        ),
+        format!(
+            "- **Elapsed:** {} ms",
+            num_display(result.get("elapsedMs"), "0")
+        ),
     ];
     if let Some(intent) = opt_str(result.get("intent")) {
         lines.push(format!("- **Intent:** {intent}"));
@@ -129,10 +135,7 @@ fn format_execute(result: &Value) -> String {
     lines.push(String::new());
     lines.push("### Output".to_string());
     lines.push(String::new());
-    let output = result
-        .get("output")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let output = result.get("output").and_then(|v| v.as_str()).unwrap_or("");
     lines.push(render_output_section(output, "text"));
     lines.join("\n")
 }
@@ -142,10 +145,7 @@ fn format_batch(result: &Value) -> String {
         Some(p) => inline_code(p),
         None => "_none_".to_string(),
     };
-    let content = result
-        .get("content")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let content = result.get("content").and_then(|v| v.as_str()).unwrap_or("");
     let lines = vec![
         "## ctx_batch".to_string(),
         String::new(),
@@ -221,20 +221,31 @@ fn format_search(result: &Value) -> String {
                 .map(inline_code)
                 .collect();
             if !joined.is_empty() {
-                lines.push(format!("- **Closest indexed paths:** {}", joined.join(", ")));
+                lines.push(format!(
+                    "- **Closest indexed paths:** {}",
+                    joined.join(", ")
+                ));
             }
         }
         if let Some(palace) = result.get("palaceHints").and_then(|v| v.as_array())
             && !palace.is_empty()
         {
             lines.push(String::new());
-            lines.push("### L2 Palace Memory Hints (use `palace_get_drawer` for full text)".to_string());
+            lines.push(
+                "### L2 Palace Memory Hints (use `palace_get_drawer` for full text)".to_string(),
+            );
             for h in palace {
                 let id = str_or(h.get("id"), "");
                 let wing = str_or(h.get("wing"), "");
                 let room = str_or(h.get("room"), "");
                 let snip = str_or(h.get("snippet"), "").replace('\n', " ");
-                lines.push(format!("- {} (`{}/{}`): {}", inline_code(&id), wing, room, snip));
+                lines.push(format!(
+                    "- {} (`{}/{}`): {}",
+                    inline_code(&id),
+                    wing,
+                    room,
+                    snip
+                ));
             }
         }
         return lines.join("\n");
@@ -318,7 +329,10 @@ fn format_resume_event(ev: &Value) -> String {
             format_bytes_value(Some(&Value::from(raw_bytes))),
             format_bytes_value(Some(&Value::from(returned_bytes)))
         ),
-        format!("- **Created At:** {}", str_or(ev.get("created_at"), "unknown")),
+        format!(
+            "- **Created At:** {}",
+            str_or(ev.get("created_at"), "unknown")
+        ),
     ];
 
     if let Some(body) = opt_str(ev.get("body")) {
@@ -367,9 +381,15 @@ fn format_resume(result: &Value) -> String {
         lines.push(String::new());
         lines.push("### Worktree Checkpoint".to_string());
         lines.push(String::new());
-        lines.push(format!("- **Status:** {}", str_or(cp.get("status"), "in_progress")));
+        lines.push(format!(
+            "- **Status:** {}",
+            str_or(cp.get("status"), "in_progress")
+        ));
         lines.push(format!("- **Goal:** {}", str_or(cp.get("goal"), "—")));
-        lines.push(format!("- **Next Step:** {}", str_or(cp.get("next_step"), "—")));
+        lines.push(format!(
+            "- **Next Step:** {}",
+            str_or(cp.get("next_step"), "—")
+        ));
         if let Some(updated_at) = opt_str(cp.get("updated_at")) {
             lines.push(format!("- **Updated At:** {updated_at}"));
         }
@@ -416,8 +436,14 @@ fn format_resume(result: &Value) -> String {
             let target_val = src
                 .get("path")
                 .filter(|v| !v.is_null() && v.as_str() != Some(""))
-                .or_else(|| src.get("label").filter(|v| !v.is_null() && v.as_str() != Some("")))
-                .or_else(|| src.get("id").filter(|v| !v.is_null() && v.as_str() != Some("")));
+                .or_else(|| {
+                    src.get("label")
+                        .filter(|v| !v.is_null() && v.as_str() != Some(""))
+                })
+                .or_else(|| {
+                    src.get("id")
+                        .filter(|v| !v.is_null() && v.as_str() != Some(""))
+                });
             let size_val = Value::from(u64_or(src.get("bytes_total"), 0));
             lines.push(format!(
                 "| {} | {} | {} | {} | {} |",
@@ -500,15 +526,22 @@ fn format_stats(result: &Value) -> String {
 
     let active_cutoff = opt_str(s.get("activeCutoffFormatted"))
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format_bytes_value(Some(&Value::from(u64_or(s.get("activeCutoffBytes"), 0)))));
+        .unwrap_or_else(|| {
+            format_bytes_value(Some(&Value::from(u64_or(s.get("activeCutoffBytes"), 0))))
+        });
     let max_auto_index = opt_str(s.get("maxAutoIndexFormatted"))
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format_bytes_value(Some(&Value::from(u64_or(s.get("maxAutoIndexBytes"), 0)))));
+        .unwrap_or_else(|| {
+            format_bytes_value(Some(&Value::from(u64_or(s.get("maxAutoIndexBytes"), 0))))
+        });
 
     let mut lines = vec![
         "## ctx_stats".to_string(),
         String::new(),
-        format!("- **Total Operations:** {}", num_display(s.get("calls"), "0")),
+        format!(
+            "- **Total Operations:** {}",
+            num_display(s.get("calls"), "0")
+        ),
         format!(
             "- **Raw Data Handled:** {} ({} bytes)",
             format_bytes_value(Some(&Value::from(raw_bytes))),
@@ -596,7 +629,9 @@ fn format_doctor(result: &Value) -> String {
 
     let active_cutoff = opt_str(d.get("activeCutoffFormatted"))
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format_bytes_value(Some(&Value::from(u64_or(d.get("activeCutoffBytes"), 0)))));
+        .unwrap_or_else(|| {
+            format_bytes_value(Some(&Value::from(u64_or(d.get("activeCutoffBytes"), 0))))
+        });
     lines.push(format!("- **Active Read Cutoff:** {active_cutoff}"));
     lines.push(format!("- **Exempt Categories:** {exempt_cats}"));
     lines.push(format!(
@@ -663,7 +698,9 @@ fn format_purge(result: &Value) -> String {
 pub fn format_tool_result_markdown(tool_name: &str, result: &Value) -> Result<String, String> {
     if KNOWN_TOOLS.contains(&tool_name) {
         if !result.is_object() {
-            return Err(format!("Tool \"{tool_name}\" expected a plain object result"));
+            return Err(format!(
+                "Tool \"{tool_name}\" expected a plain object result"
+            ));
         }
     } else {
         let heading = if tool_name.is_empty() {

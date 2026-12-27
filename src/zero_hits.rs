@@ -5,12 +5,11 @@ use rusqlite::Connection;
 /// Return up to `limit` indexed source paths closest to `hint` (substring or prefix match).
 pub fn closest_indexed_paths(conn: &Connection, hint: &str, limit: usize) -> Vec<String> {
     let low = hint.trim().to_ascii_lowercase();
-    let mut stmt = match conn.prepare_cached(
-        "SELECT path FROM sources ORDER BY accessed_ts DESC LIMIT 200",
-    ) {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
-    };
+    let mut stmt =
+        match conn.prepare_cached("SELECT path FROM sources ORDER BY accessed_ts DESC LIMIT 200") {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
     let rows = match stmt.query_map([], |r| r.get::<_, String>(0)) {
         Ok(r) => r,
         Err(_) => return Vec::new(),

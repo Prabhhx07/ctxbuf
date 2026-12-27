@@ -40,7 +40,8 @@ impl AuthService {
     );
     assert!(py_chunks.iter().any(|c| c.kind == "ast_python"));
 
-    let ts_src = "export interface User { id: string; }\nexport function greet(u: User) { return u.id; }\n";
+    let ts_src =
+        "export interface User { id: string; }\nexport function greet(u: User) { return u.id; }\n";
     let ts_chunks = chunk_content(
         ts_src,
         ChunkOptions {

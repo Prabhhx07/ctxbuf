@@ -24,7 +24,8 @@ fn re_strip_blocks() -> &'static Regex {
 fn re_pre_code() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?is)<pre\b[^>]*>\s*(?:<code\b[^>]*>)?([\s\S]*?)(?:</code>\s*)?</pre>").unwrap()
+        Regex::new(r"(?is)<pre\b[^>]*>\s*(?:<code\b[^>]*>)?([\s\S]*?)(?:</code>\s*)?</pre>")
+            .unwrap()
     })
 }
 
@@ -79,12 +80,12 @@ fn decode_entities(s: &str) -> String {
         out = re
             .replace_all(&out, |caps: &regex::Captures| {
                 let raw = &caps[1];
-                let code = if let Some(hex) = raw.strip_prefix('x').or_else(|| raw.strip_prefix('X'))
-                {
-                    u32::from_str_radix(hex, 16).ok()
-                } else {
-                    raw.parse::<u32>().ok()
-                };
+                let code =
+                    if let Some(hex) = raw.strip_prefix('x').or_else(|| raw.strip_prefix('X')) {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        raw.parse::<u32>().ok()
+                    };
                 code.and_then(char::from_u32)
                     .map(|c| c.to_string())
                     .unwrap_or_else(|| caps[0].to_string())
@@ -117,7 +118,10 @@ pub fn html_to_markdown(html: &str) -> String {
             let level = caps[1].parse::<usize>().unwrap_or(1).clamp(1, 6);
             let text = decode_entities(&re_any_tag().replace_all(&caps[2], ""));
             let hashes = "#".repeat(level);
-            format!("\n{hashes} {}\n", text.split_whitespace().collect::<Vec<_>>().join(" "))
+            format!(
+                "\n{hashes} {}\n",
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            )
         })
         .into_owned();
 

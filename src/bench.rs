@@ -87,10 +87,13 @@ pub fn run_bench_suite() -> Value {
         .iter()
         .filter(|t| assess_untrusted_text(t).risk_level != "none")
         .count();
-    let benign_fp = ["pub fn add(a: i32, b: i32) -> i32 { a + b }", "def hello(): return 1"]
-        .iter()
-        .filter(|t| assess_untrusted_text(t).risk_level != "none")
-        .count();
+    let benign_fp = [
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }",
+        "def hello(): return 1",
+    ]
+    .iter()
+    .filter(|t| assess_untrusted_text(t).risk_level != "none")
+    .count();
 
     // 3. Observation Masking (tee-filter)
     let mut raw_log = String::new();
@@ -98,9 +101,11 @@ pub fn run_bench_suite() -> Value {
         raw_log.push_str(&format!("   Compiling dep_{i} v0.1.0\n"));
         raw_log.push_str(&format!("test suite::ok_{i} ... ok\n"));
     }
-    raw_log.push_str("error[E0308]: mismatched types\ntest result: FAILED. 300 passed; 1 failed;\n");
+    raw_log
+        .push_str("error[E0308]: mismatched types\ntest result: FAILED. 300 passed; 1 failed;\n");
     let masked = mask_command_output("cargo", &raw_log, "bench_tee.log");
-    let compression_pct = ((raw_log.len().saturating_sub(masked.len())) * 100) / raw_log.len().max(1);
+    let compression_pct =
+        ((raw_log.len().saturating_sub(masked.len())) * 100) / raw_log.len().max(1);
     let error_recall_pct = if masked.contains("error[E0308]") && masked.contains("FAILED") {
         100
     } else {
@@ -143,20 +148,32 @@ pub fn run_bench_cli(args: &[String]) -> i32 {
             "Retrieval:   Recall@5={:.2}, MRR={:.2}, Semantic={}",
             report["retrieval"]["recallAt5"].as_f64().unwrap_or(0.0),
             report["retrieval"]["mrr"].as_f64().unwrap_or(0.0),
-            report["retrieval"]["semanticActive"].as_bool().unwrap_or(false),
+            report["retrieval"]["semanticActive"]
+                .as_bool()
+                .unwrap_or(false),
         );
         println!(
             "Security:    SSRF block={}%, IPI detect={}%, IPI FP={}%",
             report["security"]["ssrfBlockRatePct"].as_u64().unwrap_or(0),
             report["security"]["ipiDetectRatePct"].as_u64().unwrap_or(0),
-            report["security"]["ipiFalsePositiveRatePct"].as_u64().unwrap_or(0),
+            report["security"]["ipiFalsePositiveRatePct"]
+                .as_u64()
+                .unwrap_or(0),
         );
         println!(
             "tee-filter:  {}B -> {}B (-{}%), error_recall={}%",
-            report["observationMasking"]["rawBytes"].as_u64().unwrap_or(0),
-            report["observationMasking"]["maskedBytes"].as_u64().unwrap_or(0),
-            report["observationMasking"]["compressionPct"].as_u64().unwrap_or(0),
-            report["observationMasking"]["errorRecallPct"].as_u64().unwrap_or(0),
+            report["observationMasking"]["rawBytes"]
+                .as_u64()
+                .unwrap_or(0),
+            report["observationMasking"]["maskedBytes"]
+                .as_u64()
+                .unwrap_or(0),
+            report["observationMasking"]["compressionPct"]
+                .as_u64()
+                .unwrap_or(0),
+            report["observationMasking"]["errorRecallPct"]
+                .as_u64()
+                .unwrap_or(0),
         );
         println!();
     }

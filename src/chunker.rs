@@ -60,8 +60,9 @@ pub fn extension_format(ext: &str) -> Option<&'static str> {
         ".csv" | ".tsv" => Some("csv"),
         ".yaml" | ".yml" => Some("yaml"),
         ".toml" | ".ini" | ".env" | ".properties" | ".conf" | ".cfg" => Some("toml_ini"),
-        ".html" | ".htm" | ".xhtml" | ".xml" | ".svg" | ".xaml" | ".plist" | ".vue"
-        | ".svelte" => Some("html_xml"),
+        ".html" | ".htm" | ".xhtml" | ".xml" | ".svg" | ".xaml" | ".plist" | ".vue" | ".svelte" => {
+            Some("html_xml")
+        }
         ".css" | ".scss" | ".less" | ".sass" => Some("css"),
         ".log" | ".trace" | ".out" | ".err" => Some("log"),
         ".diff" | ".patch" => Some("diff"),
@@ -139,23 +140,23 @@ pub fn chunk_content(text: &str, options: ChunkOptions<'_>) -> Vec<Chunk> {
         c
     } else {
         match format {
-        "markdown" => chunk_markdown(text, soft_limit, file_path),
-        "python" => chunk_python(text, soft_limit, file_path),
-        "javascript" | "typescript" | "java" | "csharp" | "c_cpp" | "go" | "rust" | "php"
-        | "swift" | "kotlin" | "scala" => chunk_brace_code(text, soft_limit, file_path, format),
-        "ruby" => chunk_ruby(text, soft_limit, file_path),
-        "shell" | "powershell" => chunk_shell(text, soft_limit, file_path, format),
-        "sql" => chunk_sql(text, soft_limit, file_path),
-        "json" => chunk_json(text, soft_limit, file_path),
-        "jsonl" => crate::extract::jsonl::chunk_jsonl(text, soft_limit),
-        "csv" => crate::extract::csv_x::chunk_csv(text, soft_limit),
-        "yaml" => chunk_yaml(text, soft_limit, file_path),
-        "toml_ini" => chunk_toml_ini(text, soft_limit, file_path),
-        "html_xml" => chunk_html_xml(text, soft_limit, file_path),
-        "css" => chunk_css(text, soft_limit, file_path),
-        "log" => crate::extract::logs::chunk_logs(text, soft_limit),
-        "diff" => chunk_diff(text, soft_limit, file_path),
-        _ => chunk_paragraphs(text, soft_limit, file_path),
+            "markdown" => chunk_markdown(text, soft_limit, file_path),
+            "python" => chunk_python(text, soft_limit, file_path),
+            "javascript" | "typescript" | "java" | "csharp" | "c_cpp" | "go" | "rust" | "php"
+            | "swift" | "kotlin" | "scala" => chunk_brace_code(text, soft_limit, file_path, format),
+            "ruby" => chunk_ruby(text, soft_limit, file_path),
+            "shell" | "powershell" => chunk_shell(text, soft_limit, file_path, format),
+            "sql" => chunk_sql(text, soft_limit, file_path),
+            "json" => chunk_json(text, soft_limit, file_path),
+            "jsonl" => crate::extract::jsonl::chunk_jsonl(text, soft_limit),
+            "csv" => crate::extract::csv_x::chunk_csv(text, soft_limit),
+            "yaml" => chunk_yaml(text, soft_limit, file_path),
+            "toml_ini" => chunk_toml_ini(text, soft_limit, file_path),
+            "html_xml" => chunk_html_xml(text, soft_limit, file_path),
+            "css" => chunk_css(text, soft_limit, file_path),
+            "log" => crate::extract::logs::chunk_logs(text, soft_limit),
+            "diff" => chunk_diff(text, soft_limit, file_path),
+            _ => chunk_paragraphs(text, soft_limit, file_path),
         }
     };
 
@@ -380,7 +381,8 @@ pub fn chunk_markdown(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chu
 pub fn chunk_python(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk> {
     static RE_DEF: OnceLock<Regex> = OnceLock::new();
     static RE_CLASS: OnceLock<Regex> = OnceLock::new();
-    let re_def = RE_DEF.get_or_init(|| Regex::new(r"^(?:async\s+)?def\s+([A-Za-z0-9_]+)\b").unwrap());
+    let re_def =
+        RE_DEF.get_or_init(|| Regex::new(r"^(?:async\s+)?def\s+([A-Za-z0-9_]+)\b").unwrap());
     let re_class = RE_CLASS.get_or_init(|| Regex::new(r"^class\s+([A-Za-z0-9_]+)\b").unwrap());
 
     struct ClassEntry {
@@ -592,12 +594,14 @@ fn extract_brace_function(trimmed: &str) -> Option<String> {
     static RE_FN: OnceLock<Regex> = OnceLock::new();
     static RE_METHOD: OnceLock<Regex> = OnceLock::new();
 
-    let re_go = RE_GO.get_or_init(|| Regex::new(r"^func\s+(?:\([^)]+\)\s+)?([A-Za-z0-9_$]+)\s*\(").unwrap());
+    let re_go = RE_GO
+        .get_or_init(|| Regex::new(r"^func\s+(?:\([^)]+\)\s+)?([A-Za-z0-9_$]+)\s*\(").unwrap());
     if let Some(cap) = re_go.captures(trimmed) {
         return Some(cap[1].to_string());
     }
 
-    let re_rust = RE_RUST.get_or_init(|| Regex::new(r"^(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_$]+)").unwrap());
+    let re_rust = RE_RUST
+        .get_or_init(|| Regex::new(r"^(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_$]+)").unwrap());
     if let Some(cap) = re_rust.captures(trimmed) {
         return Some(cap[1].to_string());
     }
@@ -620,7 +624,8 @@ fn extract_brace_function(trimmed: &str) -> Option<String> {
         return Some(m.as_str().to_string());
     }
 
-    let re_method = RE_METHOD.get_or_init(|| Regex::new(r"(?:^|[>\s])([A-Za-z0-9_$]+)\s*\(").unwrap());
+    let re_method =
+        RE_METHOD.get_or_init(|| Regex::new(r"(?:^|[>\s])([A-Za-z0-9_$]+)\s*\(").unwrap());
     if let Some(cap) = re_method.captures(trimmed) {
         let name = &cap[1];
         if !control_keywords().contains(name) {
@@ -886,7 +891,8 @@ pub fn chunk_brace_code(text: &str, soft_limit: usize, file_path: &str, lang: &s
 pub fn chunk_ruby(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk> {
     static RE_CLASS: OnceLock<Regex> = OnceLock::new();
     static RE_DEF: OnceLock<Regex> = OnceLock::new();
-    let re_class = RE_CLASS.get_or_init(|| Regex::new(r"^(?:class|module)\s+([A-Za-z0-9_:]+)").unwrap());
+    let re_class =
+        RE_CLASS.get_or_init(|| Regex::new(r"^(?:class|module)\s+([A-Za-z0-9_:]+)").unwrap());
     let re_def = RE_DEF.get_or_init(|| Regex::new(r"^def\s+([A-Za-z0-9_.]+)").unwrap());
 
     let lines: Vec<&str> = text.split('\n').collect();
@@ -983,7 +989,8 @@ pub fn chunk_ruby(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk> 
 pub fn chunk_shell(text: &str, soft_limit: usize, file_path: &str, lang: &str) -> Vec<Chunk> {
     static RE_FN1: OnceLock<Regex> = OnceLock::new();
     static RE_FN2: OnceLock<Regex> = OnceLock::new();
-    let re_fn1 = RE_FN1.get_or_init(|| Regex::new(r"^(?:function\s+)?([A-Za-z0-9_-]+)\s*\(\s*\)\s*\{?").unwrap());
+    let re_fn1 = RE_FN1
+        .get_or_init(|| Regex::new(r"^(?:function\s+)?([A-Za-z0-9_-]+)\s*\(\s*\)\s*\{?").unwrap());
     let re_fn2 = RE_FN2.get_or_init(|| Regex::new(r"^function\s+([A-Za-z0-9_-]+)\s*\{?").unwrap());
 
     let default_ctx = || {
@@ -1330,7 +1337,11 @@ pub fn chunk_jsonl(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk>
     let mut current_lines: Vec<&str> = Vec::new();
     let mut current_start_line = 1usize;
     let mut current_bytes = 0usize;
-    let label = if file_path.is_empty() { "JSONL" } else { file_path };
+    let label = if file_path.is_empty() {
+        "JSONL"
+    } else {
+        file_path
+    };
 
     for (i, line) in lines.iter().enumerate() {
         let line_num = i + 1;
@@ -1540,7 +1551,8 @@ pub fn chunk_toml_ini(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chu
 pub fn chunk_html_xml(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk> {
     static RE_OPEN: OnceLock<Regex> = OnceLock::new();
     static RE_CLOSE: OnceLock<Regex> = OnceLock::new();
-    let re_open = RE_OPEN.get_or_init(|| Regex::new(r"^<([A-Za-z0-9_-]+)(?:\s+([^>]+))?>").unwrap());
+    let re_open =
+        RE_OPEN.get_or_init(|| Regex::new(r"^<([A-Za-z0-9_-]+)(?:\s+([^>]+))?>").unwrap());
     let re_close = RE_CLOSE.get_or_init(|| {
         Regex::new(r"(?i)</(?:section|article|main|table|form|script|style)>").unwrap()
     });
@@ -1689,7 +1701,11 @@ pub fn chunk_css(text: &str, soft_limit: usize, file_path: &str) -> Vec<Chunk> {
         let trimmed = line.trim();
 
         if trimmed.ends_with('{') && current_lines.is_empty() {
-            current_context = trimmed.strip_suffix('{').unwrap_or(trimmed).trim().to_string();
+            current_context = trimmed
+                .strip_suffix('{')
+                .unwrap_or(trimmed)
+                .trim()
+                .to_string();
         }
 
         if current_lines.is_empty() {
@@ -1779,10 +1795,20 @@ pub fn chunk_logs(text: &str, soft_limit: usize, hard_limit: usize, file_path: &
                     &mut chunks,
                 );
                 current_start_line = line_num;
-                current_context = line.chars().take(100).collect::<String>().trim().to_string();
+                current_context = line
+                    .chars()
+                    .take(100)
+                    .collect::<String>()
+                    .trim()
+                    .to_string();
             }
         } else if current_lines.is_empty() && is_new_log_entry {
-            current_context = line.chars().take(100).collect::<String>().trim().to_string();
+            current_context = line
+                .chars()
+                .take(100)
+                .collect::<String>()
+                .trim()
+                .to_string();
         } else if current_bytes + line_bytes > hard_limit && !current_lines.is_empty() {
             flush_chunk(
                 line_num - 1,
@@ -1944,7 +1970,9 @@ pub fn chunk_paragraphs(text: &str, soft_limit: usize, file_path: &str) -> Vec<C
             topic_sentence = trimmed.chars().take(80).collect();
         }
 
-        if current_bytes + line_bytes > soft_limit && trimmed.is_empty() && !current_lines.is_empty()
+        if current_bytes + line_bytes > soft_limit
+            && trimmed.is_empty()
+            && !current_lines.is_empty()
         {
             flush_chunk(
                 line_num,
@@ -2010,7 +2038,10 @@ pub fn generate_context_snippet(
 
     for (i, line) in lines.iter().enumerate() {
         let l = line.to_lowercase();
-        let hits = lower_queries.iter().filter(|q| l.contains(q.as_str())).count();
+        let hits = lower_queries
+            .iter()
+            .filter(|q| l.contains(q.as_str()))
+            .count();
         if hits > max_hits {
             max_hits = hits;
             best_line_idx = Some(i);

@@ -60,9 +60,11 @@ fn test_store_init_fts5_indexing_and_rrf_search() {
         )
         .unwrap();
     assert!(!search_res.hits.is_empty());
-    assert!(search_res.hits[0]
-        .snippet
-        .contains("calculateOrbitalVelocity"));
+    assert!(
+        search_res.hits[0]
+            .snippet
+            .contains("calculateOrbitalVelocity")
+    );
 
     let tri_res = store
         .search(
@@ -108,17 +110,16 @@ fn test_store_init_fts5_indexing_and_rrf_search() {
     // Regression test for upstream lifetime bug (selecting dropped `id` instead of `path`)
     let life_state = store.get_resume_state(Some("lifetime"), 5, None).unwrap();
     assert_eq!(life_state["recentSources"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        life_state["recentSources"][0]["path"],
-        index_res.path
-    );
+    assert_eq!(life_state["recentSources"][0]["path"], index_res.path);
 
     let chunks = store.get_source_chunks(&index_res.path).unwrap();
     assert!(!chunks.is_empty());
-    assert!(chunks[0]["body"]
-        .as_str()
-        .unwrap()
-        .contains("FlightComputerService"));
+    assert!(
+        chunks[0]["body"]
+            .as_str()
+            .unwrap()
+            .contains("FlightComputerService")
+    );
 
     let purge_res = store
         .purge("session", Some("session-1"), None, None)
@@ -141,7 +142,14 @@ fn test_store_category_toggles_and_custom_extensions() {
     let sid = Some("test-session-cats");
 
     let default_cats = store.get_exempt_categories(sid);
-    for expected in ["images", "documents", "models3d", "music", "video", "archives"] {
+    for expected in [
+        "images",
+        "documents",
+        "models3d",
+        "music",
+        "video",
+        "archives",
+    ] {
         assert!(default_cats.contains(&expected.to_string()));
     }
     assert!(!default_cats.contains(&"code".to_string()));
@@ -155,24 +163,52 @@ fn test_store_category_toggles_and_custom_extensions() {
     assert!(!default_exts.contains(&".py".to_string()));
 
     store.toggle_exempt_category("code", Some(true), sid);
-    assert!(store.get_exempt_categories(sid).contains(&"code".to_string()));
-    assert!(store.get_exempt_extensions(sid).contains(&".py".to_string()));
+    assert!(
+        store
+            .get_exempt_categories(sid)
+            .contains(&"code".to_string())
+    );
+    assert!(
+        store
+            .get_exempt_extensions(sid)
+            .contains(&".py".to_string())
+    );
 
     store.toggle_exempt_category("code", Some(false), sid);
-    assert!(!store.get_exempt_categories(sid).contains(&"code".to_string()));
-    assert!(!store.get_exempt_extensions(sid).contains(&".py".to_string()));
+    assert!(
+        !store
+            .get_exempt_categories(sid)
+            .contains(&"code".to_string())
+    );
+    assert!(
+        !store
+            .get_exempt_extensions(sid)
+            .contains(&".py".to_string())
+    );
 
     store.add_custom_exempt_extension(".parquet", sid);
     assert_eq!(store.get_custom_exempt_extensions(sid), vec![".parquet"]);
-    assert!(store.get_exempt_extensions(sid).contains(&".parquet".to_string()));
+    assert!(
+        store
+            .get_exempt_extensions(sid)
+            .contains(&".parquet".to_string())
+    );
 
     store.remove_custom_exempt_extension(".parquet", sid);
     assert!(store.get_custom_exempt_extensions(sid).is_empty());
 
     store.set_exempt_extensions(None, sid);
     assert!(store.get_custom_exempt_extensions(sid).is_empty());
-    assert!(!store.get_exempt_categories(sid).contains(&"code".to_string()));
-    assert!(store.get_exempt_categories(sid).contains(&"images".to_string()));
+    assert!(
+        !store
+            .get_exempt_categories(sid)
+            .contains(&"code".to_string())
+    );
+    assert!(
+        store
+            .get_exempt_categories(sid)
+            .contains(&"images".to_string())
+    );
 }
 
 #[test]
@@ -315,7 +351,10 @@ fn test_store_auto_index_cascade_resolve_and_idempotent_reindex() {
     let mut store = ContextModeStore::new(Some(tmp.path().join("autoindex.db")));
     let sid = Some("test-session-autoindex");
 
-    assert_eq!(store.get_max_auto_index_bytes(sid), DEFAULT_MAX_AUTO_INDEX_BYTES);
+    assert_eq!(
+        store.get_max_auto_index_bytes(sid),
+        DEFAULT_MAX_AUTO_INDEX_BYTES
+    );
     store.set_max_auto_index_bytes(10 * 1024 * 1024, Some("all"));
     assert_eq!(store.get_max_auto_index_bytes(None), 10 * 1024 * 1024);
     assert_eq!(
@@ -571,7 +610,10 @@ fn test_store_reverse_large_log_worktree_scope_like_escape_and_ro_fast_path() {
             ));
             // Pad lines so chunker splits into >50 separate chunks
             for j in 0..30 {
-                big_log.push_str(&format!("2026-11-28T10:00:{:02}Z INFO heartbeat filler {i}-{j}\n", j % 60));
+                big_log.push_str(&format!(
+                    "2026-11-28T10:00:{:02}Z INFO heartbeat filler {i}-{j}\n",
+                    j % 60
+                ));
             }
         }
         let indexed = store
@@ -583,7 +625,11 @@ fn test_store_reverse_large_log_worktree_scope_like_escape_and_ro_fast_path() {
                 ..Default::default()
             })
             .unwrap();
-        assert!(indexed.chunk_count >= 20, "expected >=20 chunks, got {}", indexed.chunk_count);
+        assert!(
+            indexed.chunk_count >= 20,
+            "expected >=20 chunks, got {}",
+            indexed.chunk_count
+        );
 
         let rev = store
             .search(
@@ -641,9 +687,21 @@ fn test_store_reverse_large_log_worktree_scope_like_escape_and_ro_fast_path() {
         fs::create_dir_all(tmp.path().join("app_v1")).unwrap();
         fs::create_dir_all(tmp.path().join("appXv1")).unwrap();
         fs::create_dir_all(tmp.path().join("app_v1_extra")).unwrap();
-        fs::write(tmp.path().join("app_v1").join("mod.rs"), "pub fn escapedDirNeedle() {}").unwrap();
-        fs::write(tmp.path().join("appXv1").join("mod.rs"), "pub fn escapedDirNeedle() {}").unwrap();
-        fs::write(tmp.path().join("app_v1_extra").join("mod.rs"), "pub fn escapedDirNeedle() {}").unwrap();
+        fs::write(
+            tmp.path().join("app_v1").join("mod.rs"),
+            "pub fn escapedDirNeedle() {}",
+        )
+        .unwrap();
+        fs::write(
+            tmp.path().join("appXv1").join("mod.rs"),
+            "pub fn escapedDirNeedle() {}",
+        )
+        .unwrap();
+        fs::write(
+            tmp.path().join("app_v1_extra").join("mod.rs"),
+            "pub fn escapedDirNeedle() {}",
+        )
+        .unwrap();
 
         for rel in ["app_v1/mod.rs", "appXv1/mod.rs", "app_v1_extra/mod.rs"] {
             let content = fs::read_to_string(tmp.path().join(rel)).unwrap();
@@ -689,7 +747,11 @@ fn test_store_reverse_large_log_worktree_scope_like_escape_and_ro_fast_path() {
 
     let mut ro_store = ContextModeStore::new(Some(db_path.clone()));
     let open_res = ro_store.open();
-    assert!(open_res.is_ok(), "read-only v4 open failed: {:?}", open_res.err());
+    assert!(
+        open_res.is_ok(),
+        "read-only v4 open failed: {:?}",
+        open_res.err()
+    );
     let ro_hits = ro_store
         .search(
             &["WaveFifteenTailMarker".to_string()],
@@ -717,7 +779,14 @@ fn test_hook_run_telemetry_and_percentiles() {
     let mut store = ContextModeStore::new(Some(db_path));
 
     store.record_hook_run("pre-tool-use", Some("read_file"), "allow", 1.25, true, None);
-    store.record_hook_run("pre-tool-use", Some("run_command"), "overwrite", 2.50, true, None);
+    store.record_hook_run(
+        "pre-tool-use",
+        Some("run_command"),
+        "overwrite",
+        2.50,
+        true,
+        None,
+    );
     store.record_hook_run("session-start", None, "inject", 4.00, true, None);
     store.record_hook_run(
         "pre-tool-use",
@@ -782,7 +851,10 @@ fn test_split_identifiers_and_levenshtein_fuzzy_fallback() {
             None,
         )
         .unwrap();
-    assert!(!r1.hits.is_empty(), "expected split-identifier hit for 'http request'");
+    assert!(
+        !r1.hits.is_empty(),
+        "expected split-identifier hit for 'http request'"
+    );
 
     // Levenshtein fuzzy fallback: "kuberntes" matches "kubernetes"
     let r2 = store
@@ -799,7 +871,10 @@ fn test_split_identifiers_and_levenshtein_fuzzy_fallback() {
             None,
         )
         .unwrap();
-    assert!(!r2.hits.is_empty(), "expected fuzzy fallback hit for 'kuberntes'");
+    assert!(
+        !r2.hits.is_empty(),
+        "expected fuzzy fallback hit for 'kuberntes'"
+    );
     assert!(!r2.fuzzy_corrections.is_empty());
 }
 

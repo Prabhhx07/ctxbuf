@@ -265,7 +265,19 @@ impl ContextModeStore {
                 .unwrap_or(false);
 
             if has_old_chunks {
-                let mut existing_rows: Vec<(String, String, String, String, i64, i64, i64, String, String, String)> = Vec::new();
+                type LegacyChunkRow = (
+                    String,
+                    String,
+                    String,
+                    String,
+                    i64,
+                    i64,
+                    i64,
+                    String,
+                    String,
+                    String,
+                );
+                let mut existing_rows: Vec<LegacyChunkRow> = Vec::new();
                 if let Ok(mut stmt) = conn.prepare(
                     "SELECT path, session_id, worktree, agent, ord, start_line, end_line, context, title, body FROM chunks",
                 ) && let Ok(rows) = stmt.query_map([], |r| {
@@ -356,16 +368,28 @@ impl ContextModeStore {
                     }
                 }
                 {
-                    let mut ins_c = tx.prepare("INSERT INTO chunks(rowid, body, title) VALUES (?1, ?2, ?3)")?;
-                    let mut ins_t = tx.prepare("INSERT INTO chunks_tri(rowid, body) VALUES (?1, ?2)")?;
-                    let mut ins_i = tx.prepare("INSERT INTO chunks_ident(rowid, ident_tokens) VALUES (?1, ?2)")?;
+                    let mut ins_c =
+                        tx.prepare("INSERT INTO chunks(rowid, body, title) VALUES (?1, ?2, ?3)")?;
+                    let mut ins_t =
+                        tx.prepare("INSERT INTO chunks_tri(rowid, body) VALUES (?1, ?2)")?;
+                    let mut ins_i = tx
+                        .prepare("INSERT INTO chunks_ident(rowid, ident_tokens) VALUES (?1, ?2)")?;
                     for (id, path, title, body_zstd, bytes_total) in cs_rows {
                         let body = zstd::decode_all(body_zstd.as_slice())
                             .map(|b| String::from_utf8_lossy(&b).into_owned())
                             .unwrap_or_else(|_| String::from_utf8_lossy(&body_zstd).into_owned());
                         let _ = ins_c.execute(rusqlite::params![id, body, title]);
-                        let _ = ins_i.execute(rusqlite::params![id, super::split_code_identifiers(&body)]);
-                        if bytes_total <= 65536 || path.ends_with(".rs") || path.ends_with(".py") || path.ends_with(".ts") || path.ends_with(".js") || path.ends_with(".cs") || path.ends_with(".cpp") || path.ends_with(".md") {
+                        let _ = ins_i
+                            .execute(rusqlite::params![id, super::split_code_identifiers(&body)]);
+                        if bytes_total <= 65536
+                            || path.ends_with(".rs")
+                            || path.ends_with(".py")
+                            || path.ends_with(".ts")
+                            || path.ends_with(".js")
+                            || path.ends_with(".cs")
+                            || path.ends_with(".cpp")
+                            || path.ends_with(".md")
+                        {
                             let _ = ins_t.execute(rusqlite::params![id, body]);
                         }
                     }

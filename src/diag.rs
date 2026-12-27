@@ -42,7 +42,10 @@ struct Report {
 
 impl Report {
     fn new() -> Self {
-        Self { text: String::new(), clipped: false }
+        Self {
+            text: String::new(),
+            clipped: false,
+        }
     }
 
     fn preview(&mut self, text: &str) -> fmt::Result {
@@ -91,12 +94,22 @@ struct Workspace {
 impl Workspace {
     fn open() -> io::Result<Self> {
         let cwd = fs::canonicalize(std::env::current_dir()?)?;
-        let root = cwd.ancestors().find(|dir| dir.join(".git").exists()).unwrap_or(&cwd);
+        let root = cwd
+            .ancestors()
+            .find(|dir| dir.join(".git").exists())
+            .unwrap_or(&cwd);
         // Fixed, stable FNV-1a (not Rust's version-dependent DefaultHasher).
-        let key = root.as_os_str().as_encoded_bytes().iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
-            let byte = if cfg!(windows) { byte.to_ascii_lowercase() } else { *byte };
-            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-        });
+        let key = root.as_os_str().as_encoded_bytes().iter().fold(
+            0xcbf29ce484222325_u64,
+            |hash, byte| {
+                let byte = if cfg!(windows) {
+                    byte.to_ascii_lowercase()
+                } else {
+                    *byte
+                };
+                (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+            },
+        );
         let home = std::env::var_os("CTXBUF_HOME")
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
@@ -107,7 +120,10 @@ impl Workspace {
             })
             .filter(|p| p.is_absolute())
             .ok_or_else(|| io::Error::other("set CTXBUF_HOME to an absolute state directory"))?;
-        Ok(Self { root: root.to_path_buf(), state: home.join(format!("{key:016x}")) })
+        Ok(Self {
+            root: root.to_path_buf(),
+            state: home.join(format!("{key:016x}")),
+        })
     }
 
     fn runs(&self) -> PathBuf {
@@ -120,16 +136,23 @@ impl Workspace {
 
     fn run_dir(&self, id: &str) -> io::Result<PathBuf> {
         if !valid_id(id) {
-            return Err(io::Error::other("invalid run ID; use an ID printed by capture or recent"));
+            return Err(io::Error::other(
+                "invalid run ID; use an ID printed by capture or recent",
+            ));
         }
         Ok(self.runs().join(id))
     }
 }
 
 fn valid_id(id: &str) -> bool {
-    id.len() == 36 && id.bytes().enumerate().all(|(i, b)| {
-        if matches!(i, 20 | 31) { b == b'-' } else { b.is_ascii_digit() }
-    })
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 20 | 31) {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -150,7 +173,10 @@ fn load_status(dir: &Path) -> Result<RunStatus, Box<dyn std::error::Error>> {
 fn create_run(workspace: &Workspace) -> io::Result<(String, PathBuf)> {
     let runs = workspace.runs();
     fs::create_dir_all(&runs)?;
-    let micros = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_micros();
+    let micros = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_micros();
     let prefix = format!("{micros:020}-{:010}", std::process::id());
     for suffix in 0..10_000 {
         let id = format!("{prefix}-{suffix:04}");
@@ -166,12 +192,25 @@ fn create_run(workspace: &Workspace) -> io::Result<(String, PathBuf)> {
 
 type WorkResult<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn capture(workspace: &Workspace, program: &str, args: &[String], timeout_ms: u64, out: &mut Report) -> WorkResult<i32> {
+fn capture(
+    workspace: &Workspace,
+    program: &str,
+    args: &[String],
+    timeout_ms: u64,
+    out: &mut Report,
+) -> WorkResult<i32> {
     let (id, dir) = create_run(workspace)?;
     let log_path = dir.join("output.log");
-    let log = OpenOptions::new().append(true).create_new(true).open(&log_path)?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create_new(true)
+        .open(&log_path)?;
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
     let (exit_code, timed_out, spawn_error) = match command.spawn() {
@@ -181,7 +220,13 @@ fn capture(workspace: &Workspace, program: &str, args: &[String], timeout_ms: u6
         },
         Err(err) => (127, false, Some(err.to_string())),
     };
-    let status = RunStatus { exit_code, timed_out, bytes: fs::metadata(&log_path)?.len(), program: program.to_owned(), spawn_error };
+    let status = RunStatus {
+        exit_code,
+        timed_out,
+        bytes: fs::metadata(&log_path)?.len(),
+        program: program.to_owned(),
+        spawn_error,
+    };
     let pending = dir.join("status.pending");
     serde_json::to_writer(File::create(&pending)?, &status)?;
     fs::rename(&pending, dir.join("status.json"))?;
@@ -191,7 +236,11 @@ fn capture(workspace: &Workspace, program: &str, args: &[String], timeout_ms: u6
 
 // Scan physical lines. Keep just a display prefix plus enough carry to match
 // a literal that straddles two buffered reads, even on arbitrarily long lines.
-fn scan_log(path: &Path, needle: Option<&str>, mut visit: impl FnMut(u64, &[u8], bool, bool) -> bool) -> io::Result<()> {
+fn scan_log(
+    path: &Path,
+    needle: Option<&str>,
+    mut visit: impl FnMut(u64, &[u8], bool, bool) -> bool,
+) -> io::Result<()> {
     let mut input = BufReader::new(File::open(path)?);
     let finder = needle.map(|s| Finder::new(s.as_bytes()));
     let overlap = needle.map_or(0, |s| s.len() - 1);
@@ -205,7 +254,12 @@ fn scan_log(path: &Path, needle: Option<&str>, mut visit: impl FnMut(u64, &[u8],
         if buf.is_empty() {
             if !prefix.is_empty() {
                 let matched = !excerpt.is_empty();
-                visit(line_no, if matched { &excerpt } else { &prefix }, clipped, matched);
+                visit(
+                    line_no,
+                    if matched { &excerpt } else { &prefix },
+                    clipped,
+                    matched,
+                );
             }
             return Ok(());
         }
@@ -214,7 +268,9 @@ fn scan_log(path: &Path, needle: Option<&str>, mut visit: impl FnMut(u64, &[u8],
         let take = part.len().min(LINE_BYTES - prefix.len());
         prefix.extend_from_slice(&part[..take]);
         clipped |= take < part.len();
-        if let Some(finder) = &finder && excerpt.is_empty() {
+        if let Some(finder) = &finder
+            && excerpt.is_empty()
+        {
             let mut crossing = None;
             if !carry.is_empty() {
                 carry.extend_from_slice(&part[..overlap.min(part.len())]);
@@ -239,7 +295,12 @@ fn scan_log(path: &Path, needle: Option<&str>, mut visit: impl FnMut(u64, &[u8],
         input.consume(consumed);
         if newline.is_some() {
             let matched = !excerpt.is_empty();
-            if !visit(line_no, if matched { &excerpt } else { &prefix }, clipped, matched) {
+            if !visit(
+                line_no,
+                if matched { &excerpt } else { &prefix },
+                clipped,
+                matched,
+            ) {
                 return Ok(());
             }
             line_no += 1;
@@ -296,8 +357,13 @@ fn analyze(path: &Path, keep_tail: bool) -> io::Result<(Diagnostics, VecDeque<(u
 }
 
 fn status_line(id: &str, status: &RunStatus, out: &mut Report) -> fmt::Result {
-    write!(out, "run={id} exit={}{} bytes={} program=", status.exit_code,
-        if status.timed_out { " (timeout)" } else { "" }, status.bytes)?;
+    write!(
+        out,
+        "run={id} exit={}{} bytes={} program=",
+        status.exit_code,
+        if status.timed_out { " (timeout)" } else { "" },
+        status.bytes
+    )?;
     out.preview(&status.program)?;
     writeln!(out)
 }
@@ -335,7 +401,11 @@ fn show(id: &str, path: &Path, status: &RunStatus, out: &mut Report) -> WorkResu
         }
     }
     if diagnostics.len() > ROWS {
-        writeln!(out, "  … {} more; use search or log", diagnostics.len() - ROWS)?;
+        writeln!(
+            out,
+            "  … {} more; use search or log",
+            diagnostics.len() - ROWS
+        )?;
     }
     Ok(())
 }
@@ -348,17 +418,31 @@ fn diff(workspace: &Workspace, before: &str, after: &str, out: &mut Report) -> W
     status_line(before, &before_status, out)?;
     status_line(after, &after_status, out)?;
     if before_status.spawn_error.is_some() || after_status.spawn_error.is_some() {
-        return Err(io::Error::other("cannot compare diagnostics: a command did not start; use show").into());
+        return Err(io::Error::other(
+            "cannot compare diagnostics: a command did not start; use show",
+        )
+        .into());
     }
     let (old, _) = analyze(&before_dir.join("output.log"), false)?;
     let (new, _) = analyze(&after_dir.join("output.log"), false)?;
     let shared = new.keys().filter(|key| old.contains_key(*key)).count();
-    writeln!(out, "Recognized diagnostics: {} new, {} cleared, {shared} still present", new.len() - shared, old.len() - shared)?;
+    writeln!(
+        out,
+        "Recognized diagnostics: {} new, {} cleared, {shared} still present",
+        new.len() - shared,
+        old.len() - shared
+    )?;
     if before_status.timed_out || after_status.timed_out {
         writeln!(out, "Timed-out runs may have incomplete diagnostics.")?;
     }
-    if old.is_empty() && new.is_empty() && (before_status.exit_code != 0 || after_status.exit_code != 0) {
-        writeln!(out, "A run failed without recognized diagnostics; use show or log.")?;
+    if old.is_empty()
+        && new.is_empty()
+        && (before_status.exit_code != 0 || after_status.exit_code != 0)
+    {
+        writeln!(
+            out,
+            "A run failed without recognized diagnostics; use show or log."
+        )?;
     }
     let mut added = 0;
     let mut cleared = 0;
@@ -367,7 +451,11 @@ fn diff(workspace: &Workspace, before: &str, after: &str, out: &mut Report) -> W
         if let Some(previous) = old.get(message) {
             kept += 1;
             if kept <= 3 {
-                write!(out, "  = L{} ({} → {}): ", item.first_line, previous.count, item.count)?;
+                write!(
+                    out,
+                    "  = L{} ({} → {}): ",
+                    item.first_line, previous.count, item.count
+                )?;
                 out.preview(message)?;
                 writeln!(out)?;
             }
@@ -391,7 +479,10 @@ fn diff(workspace: &Workspace, before: &str, after: &str, out: &mut Report) -> W
         }
     }
     if added > 3 || cleared > 3 || kept > 3 {
-        writeln!(out, "  More entries omitted; inspect the source runs with show or search.")?;
+        writeln!(
+            out,
+            "  More entries omitted; inspect the source runs with show or search."
+        )?;
     }
     Ok(())
 }
@@ -424,7 +515,14 @@ fn recent(workspace: &Workspace, out: &mut Report) -> WorkResult<()> {
     Ok(())
 }
 
-fn preview_log(workspace: &Workspace, id: &str, needle: Option<&str>, start: u64, end: u64, out: &mut Report) -> WorkResult<()> {
+fn preview_log(
+    workspace: &Workspace,
+    id: &str,
+    needle: Option<&str>,
+    start: u64,
+    end: u64,
+    out: &mut Report,
+) -> WorkResult<()> {
     let dir = workspace.run_dir(id)?;
     let path = dir.join("output.log");
     writeln!(out, "Log: {}", path.display())?;
@@ -454,7 +552,10 @@ fn preview_log(workspace: &Workspace, id: &str, needle: Option<&str>, start: u64
     if rows == 0 {
         writeln!(out, "No matching lines.")?;
     } else if more {
-        writeln!(out, "More matches omitted; narrow the search or inspect the raw log.")?;
+        writeln!(
+            out,
+            "More matches omitted; narrow the search or inspect the raw log."
+        )?;
     }
     Ok(())
 }
@@ -462,7 +563,9 @@ fn preview_log(workspace: &Workspace, id: &str, needle: Option<&str>, start: u64
 fn index(workspace: &Workspace, name: &str, out: &mut Report) -> WorkResult<()> {
     let path = fs::canonicalize(name)?;
     if !path.starts_with(&workspace.root) || !path.is_file() {
-        return Err(io::Error::other("index expects a regular file inside the current workspace").into());
+        return Err(
+            io::Error::other("index expects a regular file inside the current workspace").into(),
+        );
     }
     let mut file = File::open(&path)?;
     let metadata = file.metadata()?;
@@ -474,13 +577,21 @@ fn index(workspace: &Workspace, name: &str, out: &mut Report) -> WorkResult<()> 
         .take(MAX_INDEX_BYTES + 1)
         .read_to_string(&mut text)?;
     if text.len() as u64 > MAX_INDEX_BYTES || text.contains('\0') {
-        return Err(io::Error::other("index expects a UTF-8 text file no larger than 50 MiB").into());
+        return Err(
+            io::Error::other("index expects a UTF-8 text file no larger than 50 MiB").into(),
+        );
     }
-    let relative = path.strip_prefix(&workspace.root)?.to_str()
+    let relative = path
+        .strip_prefix(&workspace.root)?
+        .to_str()
         .ok_or_else(|| io::Error::other("index expects a UTF-8 file path"))?;
     let relative = relative.replace('\\', "/");
     let chunks = diag_index::replace(&workspace.index_path(), &relative, &text)?;
-    writeln!(out, "Indexed {relative} ({} bytes, {chunks} chunks)", text.len())?;
+    writeln!(
+        out,
+        "Indexed {relative} ({} bytes, {chunks} chunks)",
+        text.len()
+    )?;
     Ok(())
 }
 
@@ -508,13 +619,20 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
     match args {
         [cmd, rest @ ..] if cmd == "capture" => {
             let (timeout_ms, rest) = match rest {
-                [flag, value, rest @ ..] if flag == "--timeout-ms" => (positive_number(value)?, rest),
+                [flag, value, rest @ ..] if flag == "--timeout-ms" => {
+                    (positive_number(value)?, rest)
+                }
                 _ => (DEFAULT_TIMEOUT_MS, rest),
             };
-            if let [separator, program, args @ ..] = rest && separator == "--" && !program.is_empty() {
+            if let [separator, program, args @ ..] = rest
+                && separator == "--"
+                && !program.is_empty()
+            {
                 return capture(&workspace, program, args, timeout_ms, out);
             }
-            return Err(io::Error::other("expected capture [--timeout-ms N] -- PROGRAM [ARG...]").into());
+            return Err(
+                io::Error::other("expected capture [--timeout-ms N] -- PROGRAM [ARG...]").into(),
+            );
         }
         [cmd] if cmd == "recent" => recent(&workspace, out)?,
         [cmd, id] if cmd == "show" => {
@@ -524,18 +642,35 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
         [cmd, old, new] if cmd == "diff" => diff(&workspace, old, new, out)?,
         [cmd, id, first, rest @ ..] if cmd == "log" && rest.len() <= 1 => {
             let start = positive_number(first)?;
-            let end = rest.first().map_or(Ok(start.saturating_add(7)), |value| positive_number(value))?;
+            let end = rest
+                .first()
+                .map_or(Ok(start.saturating_add(7)), |value| positive_number(value))?;
             if end < start || end - start >= 100 {
-                return Err(io::Error::other("expected a forward range of at most 100 lines").into());
+                return Err(
+                    io::Error::other("expected a forward range of at most 100 lines").into(),
+                );
             }
             preview_log(&workspace, id, None, start, end, out)?;
         }
-        [cmd, flag, id, query] if cmd == "search" && flag == "--run" && !query.trim().is_empty() && query.len() <= 256 && !query.contains('\n') => {
+        [cmd, flag, id, query]
+            if cmd == "search"
+                && flag == "--run"
+                && !query.trim().is_empty()
+                && query.len() <= 256
+                && !query.contains('\n') =>
+        {
             preview_log(&workspace, id, Some(query), 1, u64::MAX, out)?;
         }
-        [cmd, query] if cmd == "search" && !query.trim().is_empty() && query.len() <= 256 => search(&workspace, query, out)?,
+        [cmd, query] if cmd == "search" && !query.trim().is_empty() && query.len() <= 256 => {
+            search(&workspace, query, out)?
+        }
         [cmd, path] if cmd == "index" => index(&workspace, path, out)?,
-        _ => return Err(io::Error::other("invalid arguments; see ctxbuf --help (queries: 1–256 bytes)").into()),
+        _ => {
+            return Err(io::Error::other(
+                "invalid arguments; see ctxbuf --help (queries: 1–256 bytes)",
+            )
+            .into());
+        }
     }
     Ok(0)
 }
@@ -551,15 +686,14 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
             1
         }
     };
-    if let Err(err) = out.print() {
-        if err.kind() != io::ErrorKind::BrokenPipe {
-            eprintln!("ctxbuf: {err}");
-            return 1;
-        }
+    if let Err(err) = out.print()
+        && err.kind() != io::ErrorKind::BrokenPipe
+    {
+        eprintln!("ctxbuf: {err}");
+        return 1;
     }
     code
 }
-
 
 // --- Process timeout helper ---
 use std::process::{Child, ExitStatus};
@@ -584,10 +718,7 @@ fn kill(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn wait_with_timeout(
-    child: &mut Child,
-    timeout: Duration,
-) -> io::Result<Option<ExitStatus>> {
+fn wait_with_timeout(child: &mut Child, timeout: Duration) -> io::Result<Option<ExitStatus>> {
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -608,109 +739,110 @@ fn wait_with_timeout(
     }
 }
 
-
 // --- Per-workspace FTS5 file index helper ---
 pub mod diag_index {
-use rusqlite::{Connection, OpenFlags, params};
-use std::fmt::Write as _;
-use std::fs;
-use std::path::Path;
-use std::time::Duration;
+    use rusqlite::{Connection, OpenFlags, params};
+    use std::fmt::Write as _;
+    use std::fs;
+    use std::path::Path;
+    use std::time::Duration;
 
-const CHUNK_BYTES: usize = 4096;
-const CHUNK_LINES: usize = 12;
+    const CHUNK_BYTES: usize = 4096;
+    const CHUNK_LINES: usize = 12;
 
-type IndexResult<T> = Result<T, Box<dyn std::error::Error>>;
+    type IndexResult<T> = Result<T, Box<dyn std::error::Error>>;
 
-pub fn replace(db: &Path, path: &str, text: &str) -> IndexResult<usize> {
-    if let Some(parent) = db.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut conn = Connection::open(db)?;
-    conn.busy_timeout(Duration::from_secs(3))?;
-    let tx = conn.transaction()?;
-    tx.execute_batch(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
+    pub fn replace(db: &Path, path: &str, text: &str) -> IndexResult<usize> {
+        if let Some(parent) = db.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut conn = Connection::open(db)?;
+        conn.busy_timeout(Duration::from_secs(3))?;
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
             path UNINDEXED, first_line UNINDEXED, last_line UNINDEXED, body,
             tokenize='porter unicode61'
         );",
-    )?;
-    tx.execute("DELETE FROM chunks WHERE path = ?1", [path])?;
-    let mut count = 0;
-    {
-        let mut insert = tx.prepare("INSERT INTO chunks VALUES (?1, ?2, ?3, ?4)")?;
-        let mut rows = text.split_inclusive('\n').enumerate().peekable();
-        let mut offset = 0;
-        while let Some((line_no, line)) = rows.next() {
-            let first = line_no + 1;
-            let mut last = first;
-            let mut bytes = line.len();
-            while last - first + 1 < CHUNK_LINES {
-                let Some((_, next)) = rows.peek() else { break };
-                if bytes + next.len() > CHUNK_BYTES {
-                    break;
+        )?;
+        tx.execute("DELETE FROM chunks WHERE path = ?1", [path])?;
+        let mut count = 0;
+        {
+            let mut insert = tx.prepare("INSERT INTO chunks VALUES (?1, ?2, ?3, ?4)")?;
+            let mut rows = text.split_inclusive('\n').enumerate().peekable();
+            let mut offset = 0;
+            while let Some((line_no, line)) = rows.next() {
+                let first = line_no + 1;
+                let mut last = first;
+                let mut bytes = line.len();
+                while last - first + 1 < CHUNK_LINES {
+                    let Some((_, next)) = rows.peek() else { break };
+                    if bytes + next.len() > CHUNK_BYTES {
+                        break;
+                    }
+                    bytes += next.len();
+                    last += 1;
+                    rows.next();
                 }
-                bytes += next.len();
-                last += 1;
-                rows.next();
+                let mut body = &text[offset..offset + bytes];
+                // Split exceptional long lines without losing their original line number.
+                while !body.is_empty() {
+                    let take = body.floor_char_boundary(CHUNK_BYTES);
+                    insert.execute(params![path, first, last, &body[..take]])?;
+                    count += 1;
+                    body = &body[take..];
+                }
+                offset += bytes;
             }
-            let mut body = &text[offset..offset + bytes];
-            // Split exceptional long lines without losing their original line number.
-            while !body.is_empty() {
-                let take = body.floor_char_boundary(CHUNK_BYTES);
-                insert.execute(params![path, first, last, &body[..take]])?;
-                count += 1;
-                body = &body[take..];
+        }
+        tx.commit()?;
+        Ok(count)
+    }
+
+    pub struct Hit {
+        pub path: String,
+        pub start_line: u64,
+        pub end_line: u64,
+        pub snippet: String,
+    }
+
+    pub fn lookup(db: &Path, query: &str, limit: usize) -> IndexResult<(usize, Vec<Hit>)> {
+        if !db.try_exists()? {
+            return Ok((0, Vec::new()));
+        }
+        let mut expression = String::with_capacity(query.len() + 8);
+        for word in query
+            .split_whitespace()
+            .filter(|word| word.chars().any(char::is_alphanumeric))
+        {
+            if !expression.is_empty() {
+                expression.push(' ');
             }
-            offset += bytes;
+            // Always treat the input as literal terms, not FTS operators.
+            write!(expression, "\"{}\"", word.replace('"', "\"\""))?;
         }
-    }
-    tx.commit()?;
-    Ok(count)
-}
-
-pub struct Hit {
-    pub path: String,
-    pub start_line: u64,
-    pub end_line: u64,
-    pub snippet: String,
-}
-
-pub fn lookup(db: &Path, query: &str, limit: usize) -> IndexResult<(usize, Vec<Hit>)> {
-    if !db.try_exists()? {
-        return Ok((0, Vec::new()));
-    }
-    let mut expression = String::with_capacity(query.len() + 8);
-    for word in query.split_whitespace().filter(|word| word.chars().any(char::is_alphanumeric)) {
-        if !expression.is_empty() {
-            expression.push(' ');
+        if expression.is_empty() {
+            return Ok((0, Vec::new()));
         }
-        // Always treat the input as literal terms, not FTS operators.
-        write!(expression, "\"{}\"", word.replace('"', "\"\""))?;
-    }
-    if expression.is_empty() {
-        return Ok((0, Vec::new()));
-    }
-    let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    conn.busy_timeout(Duration::from_secs(3))?;
-    let total = conn.query_row(
-        "SELECT count(*) FROM chunks WHERE chunks MATCH ?1",
-        [&expression],
-        |row| row.get(0),
-    )?;
-    let mut stmt = conn.prepare(
-        "SELECT path, first_line, last_line, snippet(chunks, 3, '', '', '…', 24)
+        let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(Duration::from_secs(3))?;
+        let total = conn.query_row(
+            "SELECT count(*) FROM chunks WHERE chunks MATCH ?1",
+            [&expression],
+            |row| row.get(0),
+        )?;
+        let mut stmt = conn.prepare(
+            "SELECT path, first_line, last_line, snippet(chunks, 3, '', '', '…', 24)
          FROM chunks WHERE chunks MATCH ?1 ORDER BY rank, path, first_line, rowid LIMIT ?2",
-    )?;
-    let hits = stmt.query_map(params![expression, limit], |row| {
-        Ok(Hit {
-            path: row.get(0)?,
-            start_line: row.get(1)?,
-            end_line: row.get(2)?,
-            snippet: row.get(3)?,
-        })
-    })?;
-    Ok((total, hits.collect::<rusqlite::Result<_>>()?))
-}
-
+        )?;
+        let hits = stmt.query_map(params![expression, limit], |row| {
+            Ok(Hit {
+                path: row.get(0)?,
+                start_line: row.get(1)?,
+                end_line: row.get(2)?,
+                snippet: row.get(3)?,
+            })
+        })?;
+        Ok((total, hits.collect::<rusqlite::Result<_>>()?))
+    }
 }

@@ -325,7 +325,12 @@ name = "cli"
     let toml_sigs: Vec<&str> = toml_entries.iter().map(|e| e.signature.as_str()).collect();
     assert_eq!(
         toml_sigs,
-        vec!["title = \"Config\"", "[package]", "[dependencies]", "[[bin]]"]
+        vec![
+            "title = \"Config\"",
+            "[package]",
+            "[dependencies]",
+            "[[bin]]"
+        ]
     );
 }
 
@@ -511,7 +516,10 @@ fn test_redact_secrets_all_kinds_and_no_code_false_positives() {
             .contains("DB=postgres://admin:[REDACTED:DB_URI]@db.internal:5432/prod")
     );
     assert!(res.text.contains("MY_API_KEY=[REDACTED:ENV_SECRET]"));
-    assert!(res.text.contains("\"client_secret\": \"[REDACTED:ENV_SECRET]\""));
+    assert!(
+        res.text
+            .contains("\"client_secret\": \"[REDACTED:ENV_SECRET]\"")
+    );
     assert!(!res.text.contains("MIIEowIBAAKCAQEA12345"));
     assert!(!res.text.contains("super_db_pass_99"));
     assert!(!res.text.contains("plain_env_secret_value_12345"));
@@ -622,7 +630,10 @@ fn test_wave17_expanded_sensitive_paths_inline_reads_and_regexset() {
         Some("credentials_config")
     );
     assert_eq!(is_sensitive_path(Path::new("vault.kdbx")), Some("keystore"));
-    assert_eq!(is_sensitive_path(Path::new("certs/app.jks")), Some("keystore"));
+    assert_eq!(
+        is_sensitive_path(Path::new("certs/app.jks")),
+        Some("keystore")
+    );
     assert_eq!(is_sensitive_path(Path::new(".env.example")), None);
 
     assert_eq!(

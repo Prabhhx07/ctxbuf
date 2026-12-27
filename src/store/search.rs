@@ -21,7 +21,10 @@ pub(crate) fn decompress_body(b: &[u8]) -> String {
         .unwrap_or_else(|_| String::from_utf8_lossy(b).into_owned())
 }
 
-pub(crate) fn delete_chunks_for_path(tx: &rusqlite::Connection, path: &str) -> rusqlite::Result<()> {
+pub(crate) fn delete_chunks_for_path(
+    tx: &rusqlite::Connection,
+    path: &str,
+) -> rusqlite::Result<()> {
     let ids: Vec<i64> = {
         let mut stmt = tx.prepare_cached("SELECT id FROM chunk_store WHERE path = ?1")?;
         let rows = stmt.query_map(params![path], |r| r.get(0))?;
@@ -120,8 +123,8 @@ impl ContextModeStore {
                 ],
             )?;
 
-            delete_chunks_for_path(&tx, &target_path)?;
-            let index_tri = should_index_trigram(&target_path, total_bytes);
+            delete_chunks_for_path(&tx, target_path)?;
+            let index_tri = should_index_trigram(target_path, total_bytes);
 
             {
                 let mut ins_store = tx.prepare(
@@ -129,15 +132,12 @@ impl ContextModeStore {
                      (path, session_id, worktree, agent, ord, start_line, end_line, context, title, body_zstd, body_len)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 )?;
-                let mut ins_chunk = tx.prepare(
-                    "INSERT INTO chunks (rowid, body, title) VALUES (?1, ?2, ?3)",
-                )?;
-                let mut ins_tri = tx.prepare(
-                    "INSERT INTO chunks_tri (rowid, body) VALUES (?1, ?2)",
-                )?;
-                let mut ins_ident = tx.prepare(
-                    "INSERT INTO chunks_ident (rowid, ident_tokens) VALUES (?1, ?2)",
-                )?;
+                let mut ins_chunk =
+                    tx.prepare("INSERT INTO chunks (rowid, body, title) VALUES (?1, ?2, ?3)")?;
+                let mut ins_tri =
+                    tx.prepare("INSERT INTO chunks_tri (rowid, body) VALUES (?1, ?2)")?;
+                let mut ins_ident =
+                    tx.prepare("INSERT INTO chunks_ident (rowid, ident_tokens) VALUES (?1, ?2)")?;
                 let mut vocab_terms: HashSet<String> = HashSet::new();
 
                 for (ord, item) in chunks.iter().enumerate() {
@@ -831,9 +831,13 @@ impl ContextModeStore {
                         scored.sort_by(|a, b| {
                             b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal)
                         });
-                        if let Ok(mut body_stmt) = conn.prepare_cached("SELECT body_zstd FROM chunk_store WHERE id = ?1") {
-                            for (rank_idx, (_, id, path, ord, start_line, end_line, context, title)) in
-                                scored.into_iter().take(30).enumerate()
+                        if let Ok(mut body_stmt) =
+                            conn.prepare_cached("SELECT body_zstd FROM chunk_store WHERE id = ?1")
+                        {
+                            for (
+                                rank_idx,
+                                (_, id, path, ord, start_line, end_line, context, title),
+                            ) in scored.into_iter().take(30).enumerate()
                             {
                                 let body = body_stmt
                                     .query_row(params![id], |r| r.get::<_, Vec<u8>>(0))
@@ -959,8 +963,15 @@ impl ContextModeStore {
                             ))
                         }) {
                             for (rank_idx, row_res) in rows.enumerate() {
-                                let Ok((path, ord, start_line, end_line, context, body_zstd, title)) =
-                                    row_res
+                                let Ok((
+                                    path,
+                                    ord,
+                                    start_line,
+                                    end_line,
+                                    context,
+                                    body_zstd,
+                                    title,
+                                )) = row_res
                                 else {
                                     continue;
                                 };
@@ -1105,7 +1116,11 @@ fn sorted_jaccard(a: &[u64], b: &[u64]) -> f64 {
         }
     }
     let union = a.len() + b.len() - inter;
-    if union == 0 { 0.0 } else { (inter as f64) / (union as f64) }
+    if union == 0 {
+        0.0
+    } else {
+        (inter as f64) / (union as f64)
+    }
 }
 
 fn mmr_diversify_hits(mut hits: Vec<RrfAccum>, max_keep: usize, lambda: f64) -> Vec<RrfAccum> {
@@ -1130,7 +1145,9 @@ fn mmr_diversify_hits(mut hits: Vec<RrfAccum>, max_keep: usize, lambda: f64) -> 
         let mut best_i = None;
         let mut best_mmr = f64::NEG_INFINITY;
         for i in 1..pool_len {
-            let Some(cand) = pool[i].as_ref() else { continue };
+            let Some(cand) = pool[i].as_ref() else {
+                continue;
+            };
             let rel = cand.rrf_score / max_rrf;
             let mut max_sim = 0.0_f64;
             for &s in &selected_idx {
