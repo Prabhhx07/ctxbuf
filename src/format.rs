@@ -3,6 +3,8 @@ use crate::markdown::{
     inline_code,
 };
 use serde_json::Value;
+use std::borrow::Cow;
+use std::io::IsTerminal;
 
 pub const KNOWN_TOOLS: &[&str] = &[
     "ctx_execute",
@@ -13,6 +15,119 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "ctx_doctor",
     "ctx_purge",
 ];
+
+/// Decide whether ANSI color escapes may be emitted.
+///
+/// Color is enabled only when stdout is a terminal and `NO_COLOR` is not
+/// set to a non-empty value. Per <https://no-color.org/>, the mere presence
+/// of `NO_COLOR` (regardless of its value, e.g. `NO_COLOR=1` or
+/// `NO_COLOR=0`) disables color; an empty value does not.
+///
+/// This is the pure, testable core of [`color_enabled`]: callers pass the
+/// environment value and TTY state explicitly instead of the helper reading
+/// process-global state.
+pub fn color_enabled_for(no_color: Option<&str>, stdout_is_tty: bool) -> bool {
+    stdout_is_tty && no_color.is_none_or(str::is_empty)
+}
+
+/// Whether ANSI color escapes may be emitted to stdout in this process.
+///
+/// Returns `false` when `NO_COLOR` is set to a non-empty value or when
+/// stdout is not a TTY (piped, redirected to a file, or an MCP stdio pipe).
+pub fn color_enabled() -> bool {
+    // `to_string_lossy` keeps a non-UTF-8 `NO_COLOR` non-empty, so it still
+    // counts as set.
+    let no_color = std::env::var_os("NO_COLOR").map(|value| value.to_string_lossy().into_owned());
+    color_enabled_for(no_color.as_deref(), std::io::stdout().is_terminal())
+}
+
+/// Remove ANSI escape sequences from `text`, preserving all other content.
+///
+/// Handles CSI sequences (`ESC [ ... final`, e.g. colors and cursor
+/// movement), OSC sequences (`ESC ] ... BEL` or `ESC ] ... ESC \`, e.g.
+/// hyperlinks and window titles), character-set sequences (`ESC ( B`), and
+/// other two-character escape sequences. A lone or unterminated escape at
+/// the end of the input is dropped. Text without escapes is returned
+/// borrowed, without allocating.
+pub fn strip_ansi_codes(text: &str) -> Cow<'_, str> {
+    if !text.contains('\u{1b}') {
+        return Cow::Borrowed(text);
+    }
+
+    let mut stripped = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\u{1b}' {
+            stripped.push(ch);
+            continue;
+        }
+        match chars.next() {
+            // CSI: parameter/intermediate bytes (0x20..=0x3f), then a final
+            // byte (0x40..=0x7e).
+            Some('[') => {
+                while chars
+                    .peek()
+                    .is_some_and(|next| ('\u{20}'..='\u{3f}').contains(next))
+                {
+                    chars.next();
+                }
+                if chars
+                    .peek()
+                    .is_some_and(|next| ('\u{40}'..='\u{7e}').contains(next))
+                {
+                    chars.next();
+                }
+            }
+            // OSC: terminated by BEL or by ST (`ESC \`); an unterminated
+            // sequence runs to the end of the input.
+            Some(']') => {
+                while let Some(next) = chars.next() {
+                    if next == '\u{7}' {
+                        break;
+                    }
+                    if next == '\u{1b}' {
+                        if chars.peek() == Some(&'\\') {
+                            chars.next();
+                        }
+                        break;
+                    }
+                }
+            }
+            // nF sequences (e.g. character-set selection `ESC ( B`):
+            // intermediate bytes (0x20..=0x2f), then a final byte
+            // (0x30..=0x7e).
+            Some(next) if ('\u{20}'..='\u{2f}').contains(&next) => {
+                while chars
+                    .peek()
+                    .is_some_and(|next| ('\u{20}'..='\u{2f}').contains(next))
+                {
+                    chars.next();
+                }
+                if chars
+                    .peek()
+                    .is_some_and(|next| ('\u{30}'..='\u{7e}').contains(next))
+                {
+                    chars.next();
+                }
+            }
+            // Any other escape is a two-character sequence whose second
+            // character has already been consumed; a trailing lone ESC
+            // consumes nothing.
+            Some(_) | None => {}
+        }
+    }
+    Cow::Owned(stripped)
+}
+
+/// Apply the color policy to `text`: return it unchanged when color is
+/// enabled, otherwise strip any ANSI escape sequences it contains.
+pub fn apply_color_policy(text: &str, enabled: bool) -> Cow<'_, str> {
+    if enabled {
+        Cow::Borrowed(text)
+    } else {
+        strip_ansi_codes(text)
+    }
+}
 
 fn is_truncation_notice(candidate: &str) -> bool {
     !candidate.contains('\n')
@@ -695,7 +810,26 @@ fn format_purge(result: &Value) -> String {
 }
 
 /// Format an MCP tool result into clean Markdown text for LLM consumption.
+///
+/// ANSI escape sequences in the formatted output (for example, color codes
+/// in captured command output) are stripped when [`color_enabled`] is
+/// `false` — that is, when `NO_COLOR` is set or stdout is not a TTY.
 pub fn format_tool_result_markdown(tool_name: &str, result: &Value) -> Result<String, String> {
+    format_tool_result_markdown_with_color_enabled(tool_name, result, color_enabled())
+}
+
+/// Like [`format_tool_result_markdown`], with the color policy supplied
+/// explicitly instead of read from the environment and stdout.
+pub fn format_tool_result_markdown_with_color_enabled(
+    tool_name: &str,
+    result: &Value,
+    enabled: bool,
+) -> Result<String, String> {
+    let rendered = format_tool_result_markdown_inner(tool_name, result)?;
+    Ok(apply_color_policy(&rendered, enabled).into_owned())
+}
+
+fn format_tool_result_markdown_inner(tool_name: &str, result: &Value) -> Result<String, String> {
     if KNOWN_TOOLS.contains(&tool_name) {
         if !result.is_object() {
             return Err(format!(
@@ -738,5 +872,99 @@ pub fn format_tool_result_markdown(tool_name: &str, result: &Value) -> Result<St
             let pretty = serde_json::to_string_pretty(result).unwrap_or_else(|_| "{}".into());
             Ok(format!("## {heading}\n\n{}", fenced_block(&pretty, "json")))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        apply_color_policy, color_enabled_for, format_tool_result_markdown_with_color_enabled,
+        strip_ansi_codes,
+    };
+    use serde_json::json;
+    use std::borrow::Cow;
+
+    #[test]
+    fn color_requires_a_tty_and_no_no_color() {
+        // Interactive terminal, NO_COLOR unset: color is allowed.
+        assert!(color_enabled_for(None, true));
+        // NO_COLOR=1 strips color even on a TTY.
+        assert!(!color_enabled_for(Some("1"), true));
+        // Any non-empty NO_COLOR value disables color, even "0".
+        assert!(!color_enabled_for(Some("0"), true));
+        // An empty NO_COLOR does not disable color (no-color.org).
+        assert!(color_enabled_for(Some(""), true));
+        // Piped/redirected stdout never gets color.
+        assert!(!color_enabled_for(None, false));
+        assert!(!color_enabled_for(Some("1"), false));
+        assert!(!color_enabled_for(Some(""), false));
+    }
+
+    #[test]
+    fn strip_ansi_codes_removes_csi_color_and_cursor_sequences() {
+        assert_eq!(strip_ansi_codes("\u{1b}[31mred\u{1b}[0m"), "red");
+        assert_eq!(
+            strip_ansi_codes("\u{1b}[1;38;5;196mhot\u{1b}[38;2;1;2;3m rgb\u{1b}[m"),
+            "hot rgb"
+        );
+        assert_eq!(
+            strip_ansi_codes("\u{1b}[2K\u{1b}[1Gprogress 50%\u{1b}[?25l"),
+            "progress 50%"
+        );
+    }
+
+    #[test]
+    fn strip_ansi_codes_removes_osc_and_charset_sequences() {
+        // OSC 8 hyperlink, terminated by ST (ESC \).
+        assert_eq!(
+            strip_ansi_codes("\u{1b}]8;;https://example.com\u{1b}\\link\u{1b}]8;;\u{1b}\\"),
+            "link"
+        );
+        // OSC window title, terminated by BEL.
+        assert_eq!(strip_ansi_codes("\u{1b}]0;title\u{7}body"), "body");
+        // Character-set selection.
+        assert_eq!(strip_ansi_codes("\u{1b}(Bplain"), "plain");
+    }
+
+    #[test]
+    fn strip_ansi_codes_preserves_plain_text() {
+        let plain = "brackets [31m and ]0; are not escapes\nsecond line\t— café";
+        assert!(matches!(strip_ansi_codes(plain), Cow::Borrowed(_)));
+        assert_eq!(strip_ansi_codes(plain), plain);
+        assert_eq!(strip_ansi_codes(""), "");
+    }
+
+    #[test]
+    fn strip_ansi_codes_drops_lone_and_unterminated_escapes() {
+        assert_eq!(strip_ansi_codes("trailing\u{1b}"), "trailing");
+        assert_eq!(strip_ansi_codes("trailing\u{1b}[31"), "trailing");
+        assert_eq!(strip_ansi_codes("trailing\u{1b}]0;title"), "trailing");
+    }
+
+    #[test]
+    fn apply_color_policy_only_strips_when_disabled() {
+        let colored = "\u{1b}[32mok\u{1b}[0m";
+        assert_eq!(apply_color_policy(colored, true), colored);
+        assert_eq!(apply_color_policy(colored, false), "ok");
+    }
+
+    #[test]
+    fn formatted_output_strips_ansi_when_color_is_disabled() {
+        let result = json!({
+            "ok": true,
+            "exitCode": 0,
+            "language": "shell",
+            "elapsedMs": 1,
+            "output": "\u{1b}[31mfailed\u{1b}[0m plain"
+        });
+
+        let stripped =
+            format_tool_result_markdown_with_color_enabled("ctx_execute", &result, false).unwrap();
+        assert!(!stripped.contains('\u{1b}'));
+        assert!(stripped.contains("failed plain"));
+
+        let colored =
+            format_tool_result_markdown_with_color_enabled("ctx_execute", &result, true).unwrap();
+        assert!(colored.contains("\u{1b}[31mfailed\u{1b}[0m plain"));
     }
 }
