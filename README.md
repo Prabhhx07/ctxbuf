@@ -1,5 +1,8 @@
 # ctxbuf
 
+[![crates.io](https://img.shields.io/crates/v/ctxbuf.svg)](https://crates.io/crates/ctxbuf)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A local indexed context buffer for AI coding agents.
 
 `ctxbuf` sits between noisy shell commands, huge logs, source trees, and your
@@ -19,6 +22,13 @@ command / log / file / URL
 ```
 
 ## Quickstart
+
+### Install from crates.io
+
+```sh
+cargo install ctxbuf
+ctxbuf --version
+```
 
 ### Build from source (Rust 1.91+, edition 2024)
 
@@ -69,6 +79,12 @@ ctxbuf install --target claude   # or codex | gemini
 - **Hybrid local retrieval** (`src/store/`, `src/semantic.rs`, `src/zero_hits.rs`): SQLite FTS5 BM25 + trigram RRF + optional quantized vector scoring + closest-path diagnostics on zero hits.
 - **AST-aware chunking & heterogeneous extractors** (`src/chunker.rs`, `src/cast_chunker.rs`, `src/extract/`): Optional default `treesitter` feature covering 8 languages plus JSONL, CSV, HTML tables, and logs.
 - **Safety guards** (`src/redact.rs`, `src/ipi_guard.rs`, `src/net_guard.rs`): Secret redaction, indirect prompt-injection filtering, and SSRF protection for fetched URLs.
+
+## Glama MCP Server Listing
+
+[![ctxbuf MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/chronostrophe/ctxbuf/badges/card.svg)](https://glama.ai/mcp/servers/chronostrophe/ctxbuf)
+
+Browse `ctxbuf`'s tools, quality score, and maintenance status on [Glama](https://glama.ai/mcp/servers/chronostrophe/ctxbuf), or inspect it online with [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Contributing
 
