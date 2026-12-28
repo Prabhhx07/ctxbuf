@@ -1,0 +1,8 @@
+{
+  "identifier": "chronostrophe-ctxbuf",
+  "name": "ctxbuf",
+  "version": "0.2.2",
+  "description": "Local indexed context buffer MCP server in Rust: SQLite FTS5/zstd storage, secret/SSRF/IPI guards, diagnostic diffs, and bounded <= 8.8 KB tool output.",
+  "homepage": "https://github.com/chronostrophe/ctxbuf",
+  "tags": ["mcp", "rust", "sqlite", "fts5", "context", "cli", "devtools"]
+}
