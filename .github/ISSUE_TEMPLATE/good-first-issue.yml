@@ -1,0 +1,36 @@
+name: Good first issue
+description: Self-contained starter task with minimal fixture, exact test command, and contributor credit
+labels: ["good first issue"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Exact missing feature, format, flag, or reproducible bug.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      placeholder: "- src/file.rs — function_name\n- tests/file.rs — similar_test"
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Minimal fixture / reproduction
+      description: Smallest realistic input snippet, current output, and expected output.
+    validations:
+      required: true
+  - type: input
+    id: test_cmd
+    attributes:
+      label: Exact local test command
+      placeholder: "cargo test --lib module_name"
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Comment on the issue to claim it before opening a PR. Merged PRs are credited in the changelog and README.

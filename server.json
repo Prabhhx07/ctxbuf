@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chronostrophe/ctxbuf",
+  "description": "Local indexed context buffer MCP server: SQLite FTS5/zstd recall and bounded agent tool output.",
+  "repository": {
+    "url": "https://github.com/chronostrophe/ctxbuf",
+    "source": "github",
+    "id": "1513646768"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "ctxbuf",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
