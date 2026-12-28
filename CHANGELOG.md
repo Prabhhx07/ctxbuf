@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to `ctxbuf` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `.github/workflows/claim.yml` for `/claim` and `/unclaim` issue assignment (max 2 active claims per contributor, 7-day stale auto-release).
+- `assets/social-preview.png` (1280×640 OpenGraph banner).
+- `lhm.plugin.json` for LobeHub MCP Marketplace (`chronostrophe-ctxbuf`).
+- `.github/workflows/release.yml` for cross-OS release archives (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`), `SHA256SUMS.txt`, and OIDC publishing to the Official MCP Registry.
+- `llms-install.md` setup guide for agentic MCP clients.
+
+### Changed
+- Added `docs.rs`, Glama `A` score, Official MCP Registry, and TensorBlock MCP Index badges (`#23` by `@wilsonccccc`) to `README.md`.
+
+## [0.2.2] - 2026-12-28
+
+### Changed
+- Exposed `mcp-name: io.github.chronostrophe/ctxbuf` as visible plain text in `README.md` for Official MCP Registry verification (`crates.io` strips HTML comments).
+- Published `io.github.chronostrophe/ctxbuf@0.2.2` to the Official MCP Registry.
+
+## [0.2.1] - 2026-12-28
+
+### Changed
+- Scrubbed remaining internal labels in runtime output and `User-Agent`.
+- Added `.mcp.json`, `server.json`, `assets/logo.png`, and `.github/ISSUE_TEMPLATE/good-first-issue.yml`.
+
+## [0.2.0] - 2026-12-28
+
+### Changed
+- Clean-room rewrite of extractors, `zero_hits`, and `semantic` scoring with zero `unsafe` code.
+- Renamed MCP `serverInfo.name` to `ctxbuf`.
+
+## [0.1.2] - 2026-12-28
+
+### Added
+- `glama.json`, Glama listing backlink, and `crates.io` install instructions.
+- Synthetic secret-key redaction tests (`#22`) — thanks to **@Prabhhx07**!
+- `NO_COLOR` and TTY detection for CLI output (`#21`) — thanks to **@Prabhhx07**!
+
+### Changed
+- Set MSRV (`rust-version`) to `1.91` for `str::floor_char_boundary`.
+
+## [0.1.1] - 2026-12-28
+
+### Fixed
+- Removed stray `#[cfg(windows)]` on `memchr` import in `src/diag.rs`.
+
+## [0.1.0] - 2026-12-27
+
+### Added
+- Initial release of `ctxbuf`: local SQLite WAL + `zstd` + FTS5/trigram context store, optional tree-sitter chunking, secret/SSRF/IPI guards, diagnostic capture/diff CLI, `tee-filter`, and stdio MCP server (8 tools).

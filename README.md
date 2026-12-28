@@ -95,7 +95,13 @@ Official MCP Registry: `mcp-name: io.github.chronostrophe/ctxbuf`
 
 ## Contributing
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) (24-hour review SLA) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) (24-hour review SLA, `/claim` workflow) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Pick any unassigned [`good first issue`](https://github.com/chronostrophe/ctxbuf/labels/good%20first%20issue) to get started.
+
+### Contributors
+
+- **@Prabhhx07** — `NO_COLOR`/TTY detection (`#21`) and synthetic redaction test cases (`#22`)
+
+*(Merged code, test, docs, and packaging PRs are credited here and in [CHANGELOG.md](CHANGELOG.md).)*
 
 ## License
 
