@@ -1,7 +1,5 @@
 # ctxbuf
 
-<!-- mcp-name: io.github.chronostrophe/ctxbuf -->
-
 [![crates.io](https://img.shields.io/crates/v/ctxbuf.svg)](https://crates.io/crates/ctxbuf)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -87,6 +85,8 @@ ctxbuf install --target claude   # or codex | gemini
 [![ctxbuf MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/chronostrophe/ctxbuf/badges/card.svg)](https://glama.ai/mcp/servers/chronostrophe/ctxbuf)
 
 Browse `ctxbuf`'s tools, quality score, and maintenance status on [Glama](https://glama.ai/mcp/servers/chronostrophe/ctxbuf), or inspect it online with [MCP Inspector](https://glama.ai/mcp/inspector).
+
+Official MCP Registry: `mcp-name: io.github.chronostrophe/ctxbuf`
 
 ## Contributing
 
