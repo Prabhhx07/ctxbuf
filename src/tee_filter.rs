@@ -133,7 +133,7 @@ pub fn mask_command_output(profile: &str, raw: &str, indexed_path: &str) -> Stri
     let out_len = out.len();
     let pct = ((raw_len.saturating_sub(out_len)) * 100) / raw_len;
     out.push_str(&format!(
-        "[context-mode tee-filter: raw {raw_len} B -> {out_len} B (-{pct}%); full output indexed at \"{indexed_path}\". Query with ctx_search.]\n"
+        "[ctxbuf tee-filter: raw {raw_len} B -> {out_len} B (-{pct}%); full output indexed at \"{indexed_path}\". Query with ctx_search.]\n"
     ));
     out
 }

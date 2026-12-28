@@ -168,7 +168,7 @@ pub fn fetch_url_safe(
         let (parsed, _addrs) = validate_url_and_resolve(&current_url)?;
         let mut req = agent
             .get(parsed.as_str())
-            .header("User-Agent", "context-mode-rs/3.4");
+            .header("User-Agent", concat!("ctxbuf/", env!("CARGO_PKG_VERSION")));
         if hop == 0
             && let Some(etag) = if_none_match.filter(|s| !s.trim().is_empty())
         {

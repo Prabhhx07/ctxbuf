@@ -162,7 +162,7 @@ fn test_tools_execute_batch_search_jit_reverse_stats_doctor_resume() {
     // 7. ctx_stats
     let stats_res = call_tool(&mut store, "ctx_stats", &json!({}), &cwd, sid).unwrap();
     let report = stats_res["report"].as_str().unwrap();
-    assert!(report.contains("context-mode stats"));
+    assert!(report.contains("ctxbuf stats"));
     assert!(report.contains("Active Read Cutoff:"));
     assert!(report.contains("Exempt Categories:"));
     assert!(stats_res["stats"]["calls"].as_u64().unwrap() >= 1);

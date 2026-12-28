@@ -315,7 +315,7 @@ fn detect_runtimes() -> &'static Value {
         };
 
         json!({
-            "rust": format!("context-mode-rs v{}", env!("CARGO_PKG_VERSION")),
+            "rust": format!("ctxbuf v{}", env!("CARGO_PKG_VERSION")),
             "node": probe(&node_bin, &["-v"]).unwrap_or_else(|| "unavailable".to_string()),
             "python": probe(py_bin, &["--version"]).unwrap_or_else(|| "unavailable".to_string()),
             "powershell": probe(ps_bin, &["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]).unwrap_or_else(|| "unavailable".to_string()),
@@ -940,7 +940,7 @@ pub fn call_tool(
             let mut report_lines = vec![
                 "────────────────────────────────────────────────────────────────────────────────"
                     .to_string(),
-                format!(" MCP client context-mode stats [session: {session_id}]"),
+                format!(" MCP client ctxbuf stats [session: {session_id}]"),
                 "────────────────────────────────────────────────────────────────────────────────"
                     .to_string(),
                 format!("  Total Operations:      {}", s.calls),
@@ -978,12 +978,12 @@ pub fn call_tool(
             report_lines.extend([
                 String::new(),
                 format!(
-                    "  Without context-mode   {}  {}",
+                    "  Without ctxbuf         {}  {}",
                     render_bar(1.0, 28),
                     format_bytes(s.total_raw_bytes)
                 ),
                 format!(
-                    "  With context-mode      {}  {}",
+                    "  With ctxbuf            {}  {}",
                     render_bar(ratio, 28),
                     format_bytes(s.total_returned_bytes)
                 ),
