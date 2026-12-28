@@ -5,6 +5,9 @@ Thank you for helping keep coding agents fast, focused, and honest.
 ## Review SLA
 We aim to review and respond to every issue and pull request within **24 hours**.
 
+## Claiming Good First Issues
+Comment `/claim` on any unassigned `good first issue` or `help wanted` ticket to assign it to yourself (up to 2 open claims at a time; comment `/unclaim` anytime to step back). Inactive claims with no update or open PR after 7 days are automatically released so others can pick them up. Sharing a 2–4 line plan when you claim helps us give faster, sharper pointers!
+
 ## Local Development
 
 ```sh
