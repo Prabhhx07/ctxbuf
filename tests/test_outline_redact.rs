@@ -595,6 +595,107 @@ export const buildClient = (opts: ClientOptions) => {
 }
 
 #[test]
+fn test_redact_synthetic_labelled_aws_github_openai_keys() {
+    // Every token is explicitly synthetic (`fake-` / `example-` / `test-`,
+    // per CONTRIBUTING.md) and the expected output pins the surrounding
+    // non-secret text byte-for-byte, not just the redaction marker.
+    let cases: [(&str, &str, &str); 9] = [
+        // AWS access key IDs (`AKIA` + 16 uppercase/digit chars).
+        (
+            "before fake-AKIAFAKE1234567890AB after",
+            "before fake-[REDACTED:AWS_KEY] after",
+            "AWS_KEY",
+        ),
+        (
+            "key \"example-AKIAEXAMPLE123456789\", next",
+            "key \"example-[REDACTED:AWS_KEY]\", next",
+            "AWS_KEY",
+        ),
+        (
+            "(test-AKIATEST1234567890AB)",
+            "(test-[REDACTED:AWS_KEY])",
+            "AWS_KEY",
+        ),
+        // GitHub classic and fine-grained (`github_pat_`) tokens.
+        (
+            "token fake-ghp_fake1234567890abcdefghij end",
+            "token fake-[REDACTED:GITHUB_TOKEN] end",
+            "GITHUB_TOKEN",
+        ),
+        (
+            "example-github_pat_example1234567890_abcdefghij1234567890 done",
+            "example-[REDACTED:GITHUB_TOKEN] done",
+            "GITHUB_TOKEN",
+        ),
+        (
+            "test-github_pat_test1234567890_abcdefghij1234567890 done",
+            "test-[REDACTED:GITHUB_TOKEN] done",
+            "GITHUB_TOKEN",
+        ),
+        // OpenAI project, plain, and service-account keys.
+        (
+            "openai sk-proj-fake-1234567890abcdefghij done",
+            "openai [REDACTED:OPENAI_KEY] done",
+            "OPENAI_KEY",
+        ),
+        (
+            "example-sk-1234567890abcdefghij1234 done",
+            "example-[REDACTED:OPENAI_KEY] done",
+            "OPENAI_KEY",
+        ),
+        (
+            "test-sk-svcacct-test1234567890abcdefghij done",
+            "test-[REDACTED:OPENAI_KEY] done",
+            "OPENAI_KEY",
+        ),
+    ];
+
+    for (input, expected, kind) in cases {
+        let res = redact_secrets(input);
+        assert_eq!(res.text, expected, "unexpected redaction for: {input}");
+        assert_eq!(res.redacted_count, 1, "unexpected count for: {input}");
+        assert_eq!(res.kinds, vec![kind], "unexpected kinds for: {input}");
+    }
+
+    // All three providers in one log excerpt: only the tokens change.
+    let mixed = concat!(
+        "deploy log: aws fake-AKIAFAKE1234567890AB; ",
+        "github example-github_pat_example1234567890_abcdefghij1234567890; ",
+        "openai test-sk-proj-test1234567890abcdefghij.\n",
+        "next line stays as-is\n",
+    );
+    let res = redact_secrets(mixed);
+    assert_eq!(
+        res.text,
+        concat!(
+            "deploy log: aws fake-[REDACTED:AWS_KEY]; ",
+            "github example-[REDACTED:GITHUB_TOKEN]; ",
+            "openai test-[REDACTED:OPENAI_KEY].\n",
+            "next line stays as-is\n",
+        )
+    );
+    assert_eq!(res.redacted_count, 3);
+    assert_eq!(res.kinds, vec!["AWS_KEY", "GITHUB_TOKEN", "OPENAI_KEY"]);
+}
+
+#[test]
+fn test_redact_synthetic_lookalikes_and_non_secrets_preserved() {
+    // Prefix mentions and too-short synthetic lookalikes are not secrets:
+    // the whole input must survive unchanged.
+    let non_secrets = concat!(
+        "fake-AKIA is only a prefix, example-github_pat_ is only a prefix, ",
+        "test-sk-proj- is only a prefix\n",
+        "short values: fake-AKIA123 example-ghp_short test-sk-short ",
+        "github_pat_example_short sk-proj-test-short\n",
+        "ordinary words: fake example test token key secret\n",
+    );
+    let res = redact_secrets(non_secrets);
+    assert_eq!(res.redacted_count, 0, "unexpected redaction: {res:?}");
+    assert_eq!(res.text, non_secrets);
+    assert!(res.kinds.is_empty());
+}
+
+#[test]
 fn test_protect_env_store_round_trip() {
     let tmp = TempDir::new().unwrap();
     let db_path = tmp.path().join("redact_meta.db");
