@@ -1,5 +1,7 @@
 # ctxbuf
 
+<!-- mcp-name: io.github.chronostrophe/ctxbuf -->
+
 [![crates.io](https://img.shields.io/crates/v/ctxbuf.svg)](https://crates.io/crates/ctxbuf)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
