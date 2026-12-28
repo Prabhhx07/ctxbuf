@@ -2,7 +2,7 @@
 name = "ctxbuf"
 version = "0.1.2"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.91"
 license = "MIT"
 description = "Local indexed context buffer for AI coding agents: SQLite FTS5/zstd recall, tree-sitter chunking, secret/SSRF/IPI guards, diagnostic diffs, and bounded MCP output."
 repository = "https://github.com/chronostrophe/ctxbuf"

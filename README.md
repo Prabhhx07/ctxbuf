@@ -20,7 +20,7 @@ command / log / file / URL
 
 ## Quickstart
 
-### Build from source (Rust 1.88+, edition 2024)
+### Build from source (Rust 1.91+, edition 2024)
 
 ```sh
 cargo install --path .
