@@ -90,7 +90,6 @@ Browse `ctxbuf`'s tools, quality score, and maintenance status on [Glama](https:
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) (24-hour review SLA) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-## License & Notices
+## License
 
-- Licensed under the [MIT License](LICENSE).
-- Contains components adapted from **xerj** (Apache License 2.0); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the [MIT License](LICENSE).

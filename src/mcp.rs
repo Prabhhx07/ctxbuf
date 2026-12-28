@@ -240,9 +240,10 @@ pub fn run_mcp_stdio(store: &mut ContextModeStore) {
                             "tools": {}
                         },
                         "serverInfo": {
-                            "name": "context-mode",
+                            "name": "ctxbuf",
                             "version": env!("CARGO_PKG_VERSION")
-                        }
+                        },
+                        "instructions": "Local indexed context buffer for coding agents. Use ctx_execute or ctx_batch for noisy commands so full logs stay in SQLite FTS5/zstd storage while replies stay bounded. Follow up with ctx_search to query indexed outputs, logs, files, or URLs; use ctx_resume for worktree checkpoints."
                     }),
                 );
             }

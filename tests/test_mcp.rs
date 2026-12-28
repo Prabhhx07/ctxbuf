@@ -70,7 +70,7 @@ fn test_mcp_server_handshake_and_tools() {
         "params": { "protocolVersion": "2024-11-05", "rootPath": root_str, "sessionId": "mcp-suite" }
     }));
     let init_res = h.read_response();
-    assert_eq!(init_res["result"]["serverInfo"]["name"], "context-mode");
+    assert_eq!(init_res["result"]["serverInfo"]["name"], "ctxbuf");
 
     // Notification must produce no response; verify ping follows directly with id=2
     h.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));

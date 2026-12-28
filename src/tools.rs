@@ -42,7 +42,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "ctx_batch",
-            "description": "Execute multiple shell commands in batch, indexing all outputs and returning only matching search snippets to preserve tokens.",
+            "description": "Run multiple shell commands sequentially, index all combined stdout/stderr into local SQLite FTS5/zstd storage, and return bounded Markdown snippets matching your queries (or a compact summary when queries are omitted). Prefer this over raw shell calls whenever running 2+ independent checks or verbose builds/tests.",
             "annotations": {
                 "readOnlyHint": false,
                 "destructiveHint": false,

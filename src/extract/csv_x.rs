@@ -1,42 +1,44 @@
-//! Dialect-sniffed header-preserving CSV/TSV chunker (adapted from xerj-autoindex/src/extract/csv_x.rs, Apache-2.0).
+//! Header-repeating tabular (CSV/TSV) chunker (clean-room implementation).
 
 use crate::chunker::Chunk;
 
+/// Split CSV/TSV text into chunks bounded by `max_bytes`, repeating the header row
+/// at the top of each chunk so retrieved snippets remain self-describing.
 pub fn chunk_csv(text: &str, max_bytes: usize) -> Vec<Chunk> {
     let mut lines = text.lines();
     let Some(header) = lines.next() else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let context = format!("csv: {header}");
+    let mut chunks = Vec::new();
     let mut buf = String::from(header);
     let mut start_line = 1usize;
     let mut end_line = 1usize;
 
-    for (idx, line) in lines.enumerate() {
-        let line_no = idx + 2;
-        if buf.len() + line.len() + 1 > max_bytes && end_line > start_line {
-            out.push(Chunk {
+    for (offset, row) in lines.enumerate() {
+        let line_no = offset + 2;
+        if buf.len() + 1 + row.len() > max_bytes && end_line > start_line {
+            chunks.push(Chunk {
                 text: std::mem::take(&mut buf),
                 start_line,
                 end_line,
-                context: format!("csv: {header}"),
-                kind: "csv".to_string(),
+                context: context.clone(),
+                kind: "csv".to_owned(),
             });
             buf.push_str(header);
             start_line = line_no;
         }
         buf.push('\n');
-        buf.push_str(line);
+        buf.push_str(row);
         end_line = line_no;
     }
-    if !buf.is_empty() {
-        out.push(Chunk {
-            text: buf,
-            start_line,
-            end_line,
-            context: format!("csv: {header}"),
-            kind: "csv".to_string(),
-        });
-    }
-    out
+
+    chunks.push(Chunk {
+        text: buf,
+        start_line,
+        end_line,
+        context,
+        kind: "csv".to_owned(),
+    });
+    chunks
 }

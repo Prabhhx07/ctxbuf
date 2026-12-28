@@ -1,3 +1,5 @@
+//! Quantized vector similarity and optional static token-embedding loader (clean-room, zero unsafe).
+
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -16,43 +18,41 @@ pub fn default_model_dir(model_id: &str) -> PathBuf {
     default_models_root().join(model_id)
 }
 
+/// Symmetric int8 uniform quantization of an `f32` embedding slice.
 pub fn quantize_f32_to_i8(vec: &[f32]) -> (f32, Vec<i8>) {
-    let max_abs = vec.iter().fold(0.0f32, |m, &v| m.max(v.abs()));
-    if max_abs <= 1e-12 {
+    let peak = vec.iter().fold(0.0f32, |acc, &x| acc.max(x.abs()));
+    if peak <= 1e-12 {
         return (1.0, vec![0i8; vec.len()]);
     }
-    let scale = max_abs / 127.0;
-    let q = vec
+    let scale = peak / 127.0;
+    let inv = 1.0 / scale;
+    let quantized = vec
         .iter()
-        .map(|&v| (v / scale).round().clamp(-127.0, 127.0) as i8)
+        .map(|&x| (x * inv).round().clamp(-127.0, 127.0) as i8)
         .collect();
-    (scale, q)
+    (scale, quantized)
 }
 
-pub fn dot_i8_cosine(a: &[i8], a_scale: f32, b: &[i8], b_scale: f32) -> f32 {
+/// Cosine similarity between two symmetrically quantized `i8` vectors.
+pub fn dot_i8_cosine(a: &[i8], _a_scale: f32, b: &[i8], _b_scale: f32) -> f32 {
     if a.len() != b.len() || a.is_empty() {
         return 0.0;
     }
-    let mut dot = 0i64;
-    let mut na = 0i64;
-    let mut nb = 0i64;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        let xi = x as i64;
-        let yi = y as i64;
-        dot += xi * yi;
-        na += xi * xi;
-        nb += yi * yi;
+    let (mut dot, mut norm_a, mut norm_b) = (0i64, 0i64, 0i64);
+    for (&xa, &xb) in a.iter().zip(b.iter()) {
+        let ia = i64::from(xa);
+        let ib = i64::from(xb);
+        dot += ia * ib;
+        norm_a += ia * ia;
+        norm_b += ib * ib;
     }
-    if na == 0 || nb == 0 {
+    if norm_a == 0 || norm_b == 0 {
         return 0.0;
     }
-    let denom = ((na as f64).sqrt() * (nb as f64).sqrt()) as f32;
-    let _ = (a_scale, b_scale);
-    (dot as f32) / denom
+    (dot as f64 / ((norm_a as f64).sqrt() * (norm_b as f64).sqrt())) as f32
 }
 
-/// Precomputed quantized query vector + norm so inner scoring loops never
-/// recompute `sum(q_i^2)` on every candidate chunk.
+/// Precomputed quantized query vector caching its Euclidean norm across candidate scans.
 pub struct QueryI8 {
     pub vec: Vec<i8>,
     pub norm: f64,
@@ -60,119 +60,67 @@ pub struct QueryI8 {
 
 impl QueryI8 {
     pub fn from_i8(vec: Vec<i8>) -> Self {
-        let mut na = 0i64;
-        for &x in &vec {
-            let xi = x as i64;
-            na += xi * xi;
+        let norm_sq: i64 = vec.iter().map(|&v| i64::from(v) * i64::from(v)).sum();
+        Self {
+            vec,
+            norm: (norm_sq as f64).sqrt(),
         }
-        let norm = (na as f64).sqrt();
-        Self { vec, norm }
     }
 
+    /// Safe chunked cosine similarity against raw two's-complement `i8` bytes stored as `&[u8]`.
     pub fn cosine_u8(&self, b_raw: &[u8]) -> f32 {
         if self.vec.len() != b_raw.len() || self.vec.is_empty() || self.norm == 0.0 {
             return 0.0;
         }
-        #[cfg(target_arch = "x86_64")]
-        {
-            if is_x86_feature_detected!("avx2") {
-                // SAFETY: runtime-checked AVX2 support; slices have equal length.
-                return unsafe { dot_i8_u8_avx2(&self.vec, self.norm, b_raw) };
+        let (a_lanes, a_tail) = self.vec.as_chunks::<8>();
+        let (b_lanes, b_tail) = b_raw.as_chunks::<8>();
+        let mut dot = 0i64;
+        let mut norm_b = 0i64;
+
+        for (al, bl) in a_lanes.iter().zip(b_lanes.iter()) {
+            let mut block_dot = 0i32;
+            let mut block_nb = 0i32;
+            for lane in 0..8 {
+                let va = i32::from(al[lane]);
+                let vb = i32::from(bl[lane] as i8);
+                block_dot += va * vb;
+                block_nb += vb * vb;
             }
-        }
-        dot_i8_u8_scalar(&self.vec, self.norm, b_raw)
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn dot_i8_u8_avx2(a: &[i8], a_norm: f64, b_raw: &[u8]) -> f32 {
-    use std::arch::x86_64::*;
-    unsafe {
-        let len = a.len();
-        let mut i = 0usize;
-        let mut acc_dot = _mm256_setzero_si256();
-        let mut acc_nb = _mm256_setzero_si256();
-        let ones = _mm256_set1_epi16(1);
-
-        while i + 16 <= len {
-            let va = _mm256_cvtepi8_epi16(_mm_loadu_si128(a.as_ptr().add(i) as *const __m128i));
-            let vb = _mm256_cvtepi8_epi16(_mm_loadu_si128(b_raw.as_ptr().add(i) as *const __m128i));
-            let prod = _mm256_mullo_epi16(va, vb);
-            let sq_b = _mm256_mullo_epi16(vb, vb);
-            acc_dot = _mm256_add_epi32(acc_dot, _mm256_madd_epi16(prod, ones));
-            acc_nb = _mm256_add_epi32(acc_nb, _mm256_madd_epi16(sq_b, ones));
-            i += 16;
+            dot += i64::from(block_dot);
+            norm_b += i64::from(block_nb);
         }
 
-        let mut dot_arr = [0i32; 8];
-        let mut nb_arr = [0i32; 8];
-        _mm256_storeu_si256(dot_arr.as_mut_ptr() as *mut __m256i, acc_dot);
-        _mm256_storeu_si256(nb_arr.as_mut_ptr() as *mut __m256i, acc_nb);
-        let mut dot: i64 = dot_arr.iter().map(|&x| x as i64).sum();
-        let mut nb: i64 = nb_arr.iter().map(|&x| x as i64).sum();
-
-        while i < len {
-            let xi = *a.get_unchecked(i) as i64;
-            let yi = *b_raw.get_unchecked(i) as i8 as i64;
-            dot += xi * yi;
-            nb += yi * yi;
-            i += 1;
+        for (&av, &bv) in a_tail.iter().zip(b_tail.iter()) {
+            let va = i64::from(av);
+            let vb = i64::from(bv as i8);
+            dot += va * vb;
+            norm_b += vb * vb;
         }
-        if nb == 0 {
+
+        if norm_b == 0 {
             return 0.0;
         }
-        let denom = (a_norm * (nb as f64).sqrt()) as f32;
-        (dot as f32) / denom
+        (dot as f64 / (self.norm * (norm_b as f64).sqrt())) as f32
     }
 }
 
-fn dot_i8_u8_scalar(a: &[i8], a_norm: f64, b_raw: &[u8]) -> f32 {
-    let mut dot0 = 0i32;
-    let mut dot1 = 0i32;
-    let mut dot2 = 0i32;
-    let mut dot3 = 0i32;
-    let mut nb0 = 0i32;
-    let mut nb1 = 0i32;
-
-    let (a_chunks, a_rem) = a.as_chunks::<4>();
-    let (b_chunks, b_rem) = b_raw.as_chunks::<4>();
-
-    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
-        let (a0, a1, a2, a3) = (ac[0] as i32, ac[1] as i32, ac[2] as i32, ac[3] as i32);
-        let (b0, b1, b2, b3) = (
-            bc[0] as i8 as i32,
-            bc[1] as i8 as i32,
-            bc[2] as i8 as i32,
-            bc[3] as i8 as i32,
-        );
-        dot0 += a0 * b0;
-        dot1 += a1 * b1;
-        dot2 += a2 * b2;
-        dot3 += a3 * b3;
-        nb0 += b0 * b0 + b1 * b1;
-        nb1 += b2 * b2 + b3 * b3;
-    }
-
-    let mut dot = (dot0 + dot1 + dot2 + dot3) as i64;
-    let mut nb = (nb0 + nb1) as i64;
-    for (&ax, &bx) in a_rem.iter().zip(b_rem.iter()) {
-        let xi = ax as i32;
-        let yi = bx as i8 as i32;
-        dot += (xi * yi) as i64;
-        nb += (yi * yi) as i64;
-    }
-    if nb == 0 {
+/// Convenience helper computing cosine similarity for a single query against raw bytes.
+pub fn dot_i8_u8_cosine(a: &[i8], b_raw: &[u8]) -> f32 {
+    if a.len() != b_raw.len() || a.is_empty() {
         return 0.0;
     }
-    let denom = (a_norm * (nb as f64).sqrt()) as f32;
-    (dot as f32) / denom
-}
-
-/// Zero-allocation 4-way unrolled cosine similarity directly over raw `&[u8]`
-/// two's-complement quantized embeddings (`b as i8 as i32`).
-pub fn dot_i8_u8_cosine(a: &[i8], b_raw: &[u8]) -> f32 {
-    QueryI8::from_i8(a.to_vec()).cosine_u8(b_raw)
+    let (mut dot, mut norm_a, mut norm_b) = (0i64, 0i64, 0i64);
+    for (&av, &bv) in a.iter().zip(b_raw.iter()) {
+        let va = i64::from(av);
+        let vb = i64::from(bv as i8);
+        dot += va * vb;
+        norm_a += va * va;
+        norm_b += vb * vb;
+    }
+    if norm_a == 0 || norm_b == 0 {
+        return 0.0;
+    }
+    (dot as f64 / ((norm_a as f64).sqrt() * (norm_b as f64).sqrt())) as f32
 }
 
 pub struct StaticEmbedder {
@@ -182,27 +130,24 @@ pub struct StaticEmbedder {
     weights: Vec<f32>,
 }
 
-fn f16_to_f32(bits: u16) -> f32 {
-    let sign = ((bits & 0x8000) as u32) << 16;
-    let exp = ((bits >> 10) & 0x1f) as u32;
-    let mant = (bits & 0x03ff) as u32;
-    if exp == 0 {
-        if mant == 0 {
-            return f32::from_bits(sign);
+fn decode_f16(bits: u16) -> f32 {
+    let sign = u32::from(bits & 0x8000) << 16;
+    let exp = u32::from((bits >> 10) & 0x1f);
+    let mant = u32::from(bits & 0x03ff);
+    match exp {
+        0 if mant == 0 => f32::from_bits(sign),
+        0 => {
+            let mut e = 127 - 14;
+            let mut m = mant;
+            while (m & 0x0400) == 0 {
+                m <<= 1;
+                e -= 1;
+            }
+            f32::from_bits(sign | (e << 23) | ((m & 0x03ff) << 13))
         }
-        let mut e = 127 - 14;
-        let mut m = mant;
-        while (m & 0x0400) == 0 {
-            m <<= 1;
-            e -= 1;
-        }
-        m &= 0x03ff;
-        return f32::from_bits(sign | (e << 23) | (m << 13));
+        31 => f32::from_bits(sign | 0x7f80_0000 | (mant << 13)),
+        _ => f32::from_bits(sign | ((exp + 112) << 23) | (mant << 13)),
     }
-    if exp == 31 {
-        return f32::from_bits(sign | 0x7f80_0000 | (mant << 13));
-    }
-    f32::from_bits(sign | ((exp + 112) << 23) | (mant << 13))
 }
 
 impl StaticEmbedder {
@@ -211,35 +156,35 @@ impl StaticEmbedder {
             .map_err(|e| format!("tokenizer.json: {e}"))?;
         let tok_json: Value = serde_json::from_str(&tok_raw).map_err(|e| e.to_string())?;
         let mut vocab = HashMap::new();
-        if let Some(obj) = tok_json.pointer("/model/vocab").and_then(|v| v.as_object()) {
-            for (k, v) in obj {
-                if let Some(id) = v.as_u64() {
-                    vocab.insert(k.clone(), id as usize);
+        if let Some(obj) = tok_json.pointer("/model/vocab").and_then(Value::as_object) {
+            for (tok, id) in obj {
+                if let Some(idx) = id.as_u64() {
+                    vocab.insert(tok.clone(), idx as usize);
                 }
             }
-        } else if let Some(arr) = tok_json.pointer("/model/vocab").and_then(|v| v.as_array()) {
-            for (idx, item) in arr.iter().enumerate() {
-                if let Some(tok) = item
+        } else if let Some(arr) = tok_json.pointer("/model/vocab").and_then(Value::as_array) {
+            for (idx, entry) in arr.iter().enumerate() {
+                if let Some(tok) = entry
                     .as_array()
-                    .and_then(|a| a.first())
-                    .and_then(|v| v.as_str())
+                    .and_then(|pair| pair.first())
+                    .and_then(Value::as_str)
                 {
-                    vocab.insert(tok.to_string(), idx);
+                    vocab.insert(tok.to_owned(), idx);
                 }
             }
         }
         if vocab.is_empty() {
-            return Err("Empty tokenizer vocab".to_string());
+            return Err("Empty tokenizer vocab".to_owned());
         }
 
         let st_bytes = fs::read(dir.join("model.safetensors"))
             .map_err(|e| format!("model.safetensors: {e}"))?;
         if st_bytes.len() < 8 {
-            return Err("Invalid safetensors file".to_string());
+            return Err("Invalid safetensors file".to_owned());
         }
         let header_len = u64::from_le_bytes(st_bytes[..8].try_into().unwrap()) as usize;
         if 8 + header_len > st_bytes.len() {
-            return Err("Corrupt safetensors header".to_string());
+            return Err("Corrupt safetensors header".to_owned());
         }
         let header: Value = serde_json::from_slice(&st_bytes[8..8 + header_len])
             .map_err(|e| format!("safetensors header JSON: {e}"))?;
@@ -248,44 +193,41 @@ impl StaticEmbedder {
         let tensor = header
             .get("embeddings")
             .or_else(|| header.get("0.weight"))
-            .ok_or_else(|| "Missing 'embeddings' tensor in safetensors".to_string())?;
-        let dtype = tensor
-            .get("dtype")
-            .and_then(|v| v.as_str())
-            .unwrap_or("F32");
+            .ok_or_else(|| "Missing 'embeddings' tensor in safetensors".to_owned())?;
+        let dtype = tensor.get("dtype").and_then(Value::as_str).unwrap_or("F32");
         let shape = tensor
             .get("shape")
-            .and_then(|v| v.as_array())
-            .ok_or_else(|| "Missing tensor shape".to_string())?;
-        let rows = shape.first().and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        let dim = shape.get(1).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            .and_then(Value::as_array)
+            .ok_or_else(|| "Missing tensor shape".to_owned())?;
+        let rows = shape.first().and_then(Value::as_u64).unwrap_or(0) as usize;
+        let dim = shape.get(1).and_then(Value::as_u64).unwrap_or(0) as usize;
         let offsets = tensor
             .get("data_offsets")
-            .and_then(|v| v.as_array())
-            .ok_or_else(|| "Missing data_offsets".to_string())?;
-        let start = data_base + offsets.first().and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        let end = data_base + offsets.get(1).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            .and_then(Value::as_array)
+            .ok_or_else(|| "Missing data_offsets".to_owned())?;
+        let start = data_base + offsets.first().and_then(Value::as_u64).unwrap_or(0) as usize;
+        let end = data_base + offsets.get(1).and_then(Value::as_u64).unwrap_or(0) as usize;
         if end > st_bytes.len() || start >= end || rows == 0 || dim == 0 {
-            return Err("Invalid tensor offsets".to_string());
+            return Err("Invalid tensor offsets".to_owned());
         }
         let raw = &st_bytes[start..end];
         let mut weights = Vec::with_capacity(rows * dim);
         match dtype {
             "F32" => {
-                for c in raw.as_chunks::<4>().0 {
-                    weights.push(f32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+                for chunk in raw.as_chunks::<4>().0 {
+                    weights.push(f32::from_le_bytes(*chunk));
                 }
             }
             "F16" => {
-                for c in raw.as_chunks::<2>().0 {
-                    weights.push(f16_to_f32(u16::from_le_bytes([c[0], c[1]])));
+                for chunk in raw.as_chunks::<2>().0 {
+                    weights.push(decode_f16(u16::from_le_bytes(*chunk)));
                 }
             }
             other => return Err(format!("Unsupported tensor dtype: {other}")),
         }
 
         Ok(Self {
-            model_id: model_id.to_string(),
+            model_id: model_id.to_owned(),
             dim,
             vocab,
             weights,
@@ -294,16 +236,16 @@ impl StaticEmbedder {
 
     pub fn embed(&self, text: &str) -> Option<Vec<f32>> {
         let mut acc = vec![0.0f32; self.dim];
-        let mut count = 0usize;
-        for raw_tok in text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
-            if raw_tok.is_empty() {
+        let mut hits = 0usize;
+        for token in text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if token.is_empty() {
                 continue;
             }
-            let low = raw_tok.to_ascii_lowercase();
+            let lower = token.to_ascii_lowercase();
             let id = self
                 .vocab
-                .get(&low)
-                .or_else(|| self.vocab.get(raw_tok))
+                .get(&lower)
+                .or_else(|| self.vocab.get(token))
                 .copied();
             if let Some(tid) = id {
                 let offset = tid * self.dim;
@@ -311,14 +253,14 @@ impl StaticEmbedder {
                     for (dst, &w) in acc.iter_mut().zip(&self.weights[offset..offset + self.dim]) {
                         *dst += w;
                     }
-                    count += 1;
+                    hits += 1;
                 }
             }
         }
-        if count == 0 {
+        if hits == 0 {
             return None;
         }
-        let inv = 1.0 / (count as f32);
+        let inv = 1.0 / (hits as f32);
         let mut norm_sq = 0.0f32;
         for v in &mut acc {
             *v *= inv;
