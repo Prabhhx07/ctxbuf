@@ -14,12 +14,12 @@ ctxbuf — local indexed context buffer for AI coding agents
 Usage:
   ctxbuf [mcp]                                   Run stdio MCP server (default)
   ctxbuf capture [--timeout-ms N] -- CMD [ARGS]  Run once; store full output locally
-  ctxbuf recent                                  List recent captured runs
-  ctxbuf show RUN                                Inspect a captured run's diagnostics
-  ctxbuf diff BEFORE AFTER                       Diff recognized diagnostics between runs
+  ctxbuf recent [--json]                         List recent captured runs
+  ctxbuf show RUN [--json]                       Inspect a captured run's diagnostics
+  ctxbuf diff BEFORE AFTER [--json]              Diff recognized diagnostics between runs
   ctxbuf log RUN START [END]                     Print a 1-based line range from a run log
-  ctxbuf search --run RUN TEXT                   Search literal text in a captured run log
-  ctxbuf search QUERY                            Search indexed workspace files
+  ctxbuf search --run RUN TEXT [--json]          Search literal text in a captured run log
+  ctxbuf search QUERY [--json]                   Search indexed workspace files
   ctxbuf index FILE                              Index a workspace text file into FTS5
   ctxbuf checkpoint [show|set|clear]             Manage worktree resume checkpoint
   ctxbuf handoff                                 Generate a compact redacted handoff packet
