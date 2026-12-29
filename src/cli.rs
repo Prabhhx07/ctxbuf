@@ -4,7 +4,8 @@ use crate::handoff::build_handoff_packet;
 use crate::mcp::run_mcp_stdio;
 use crate::store::ContextModeStore;
 use std::env;
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -12,7 +13,7 @@ const HELP: &str = "\
 ctxbuf — local indexed context buffer for AI coding agents
 
 Usage:
-  ctxbuf [mcp]                                   Run stdio MCP server (default)
+  ctxbuf [--home DIR] [mcp]                      Run stdio MCP server (default)
   ctxbuf capture [--timeout-ms N] -- CMD [ARGS]  Run once; store full output locally
   ctxbuf recent [--json]                         List recent captured runs
   ctxbuf show RUN [--json]                       Inspect a captured run's diagnostics
@@ -28,6 +29,8 @@ Usage:
   ctxbuf install --target <claude|codex|gemini>  Wire ctxbuf MCP config into a client
   ctxbuf --version | -V                          Print version
   ctxbuf --help | -h                             Print this help
+
+State directory: --home DIR > $CTXBUF_HOME > ~/.ctxbuf (DIR must be absolute)
 ";
 
 /// Print `text` to stdout, stripping ANSI escapes when `NO_COLOR` is set
@@ -48,24 +51,130 @@ fn home_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "could not determine home directory".to_string())
 }
 
-fn default_store() -> ContextModeStore {
-    let db_path = home_dir()
-        .map(|h| h.join(".ctxbuf").join("store.db"))
-        .unwrap_or_else(|_| PathBuf::from(".ctxbuf/store.db"));
-    ContextModeStore::new(Some(db_path))
+/// Resolve the ctxbuf state directory, shared by every subcommand.
+///
+/// Precedence: `--home <DIR>` > `CTXBUF_HOME` > `~/.ctxbuf`. An explicit
+/// `--home` or `CTXBUF_HOME` must be a non-empty absolute path; a relative
+/// or empty value is an error rather than silently falling back, so state
+/// never lands in an unexpected directory.
+pub(crate) fn resolve_state_dir(
+    flag: Option<&Path>,
+    env_home: Option<OsString>,
+    user_home: Option<OsString>,
+) -> Result<PathBuf, String> {
+    if let Some(dir) = flag {
+        if dir.as_os_str().is_empty() || !dir.is_absolute() {
+            return Err(format!(
+                "--home must be an absolute directory, got '{}'",
+                dir.display()
+            ));
+        }
+        return Ok(dir.to_path_buf());
+    }
+    if let Some(dir) = env_home {
+        let dir = PathBuf::from(dir);
+        if dir.as_os_str().is_empty() || !dir.is_absolute() {
+            return Err(format!(
+                "CTXBUF_HOME must be an absolute directory, got '{}'",
+                dir.display()
+            ));
+        }
+        return Ok(dir);
+    }
+    let home = user_home
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| {
+            "could not determine home directory; set CTXBUF_HOME to an absolute state directory"
+                .to_string()
+        })?;
+    Ok(home.join(".ctxbuf"))
+}
+
+/// [`resolve_state_dir`] reading the real environment.
+pub(crate) fn state_dir(flag: Option<&Path>) -> Result<PathBuf, String> {
+    resolve_state_dir(
+        flag,
+        env::var_os("CTXBUF_HOME"),
+        env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
+    )
+}
+
+fn default_store(home: Option<&Path>) -> Result<ContextModeStore, String> {
+    Ok(ContextModeStore::new(Some(
+        state_dir(home)?.join("store.db"),
+    )))
+}
+
+/// Open the default store, printing a clean error instead of panicking.
+fn open_store(home: Option<&Path>) -> Result<ContextModeStore, i32> {
+    default_store(home).map_err(|e| {
+        eprintln!("error: {e}");
+        1
+    })
+}
+
+/// Strip a leading global `--home <DIR>` / `--home=<DIR>` flag.
+///
+/// Only the leading position is parsed, so a captured command's own
+/// `--home` argument (after `capture --`) is never touched.
+fn take_home_flag(args: Vec<String>) -> Result<(Option<PathBuf>, Vec<String>), String> {
+    let mut home: Option<PathBuf> = None;
+    let mut rest = args.as_slice();
+    loop {
+        let value = match rest {
+            [flag, value, tail @ ..] if flag == "--home" => {
+                rest = tail;
+                value.clone()
+            }
+            [flag, tail @ ..] if flag.starts_with("--home=") => {
+                rest = tail;
+                flag["--home=".len()..].to_string()
+            }
+            [flag, ..] if flag == "--home" => {
+                return Err("--home requires a directory".to_string());
+            }
+            _ => break,
+        };
+        if home.is_some() {
+            return Err("--home given more than once".to_string());
+        }
+        home = Some(PathBuf::from(value));
+    }
+    // Validate an explicit flag eagerly so even --help/--version fail
+    // cleanly on a relative or empty value instead of ignoring it.
+    if let Some(dir) = &home {
+        resolve_state_dir(Some(dir), None, None)?;
+    }
+    Ok((home, rest.to_vec()))
 }
 
 pub fn dispatch_main() -> i32 {
     let args: Vec<String> = env::args().skip(1).collect();
+    let (home, args) = match take_home_flag(args) {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 2;
+        }
+    };
+    let home = home.as_deref();
     if args.is_empty() {
-        let mut store = default_store();
+        let mut store = match open_store(home) {
+            Ok(store) => store,
+            Err(code) => return code,
+        };
         run_mcp_stdio(&mut store);
         return 0;
     }
 
     match args[0].as_str() {
         "mcp" => {
-            let mut store = default_store();
+            let mut store = match open_store(home) {
+                Ok(store) => store,
+                Err(code) => return code,
+            };
             run_mcp_stdio(&mut store);
             0
         }
@@ -78,7 +187,7 @@ pub fn dispatch_main() -> i32 {
             0
         }
         "capture" | "recent" | "show" | "diff" | "log" | "search" | "index" => {
-            crate::diag::dispatch(&args)
+            crate::diag::dispatch(&args, home)
         }
         "install" => {
             let mut target = String::new();
@@ -104,7 +213,7 @@ pub fn dispatch_main() -> i32 {
                 eprintln!("error: specify --target <claude|codex|gemini>");
                 return 2;
             }
-            let home = match home_dir() {
+            let user_home = match home_dir() {
                 Ok(h) => h,
                 Err(e) => {
                     eprintln!("error: {e}");
@@ -118,7 +227,7 @@ pub fn dispatch_main() -> i32 {
                     return 1;
                 }
             };
-            match install_target(&target, &home, &bin) {
+            match install_target(&target, &user_home, &bin) {
                 Ok(files) => {
                     for f in files {
                         println_stdout(&format!("updated: {f}"));
@@ -133,7 +242,10 @@ pub fn dispatch_main() -> i32 {
         }
         "handoff" => {
             let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let mut store = default_store();
+            let mut store = match open_store(home) {
+                Ok(store) => store,
+                Err(code) => return code,
+            };
             let write = args.iter().any(|a| a == "--write");
             match build_handoff_packet(&mut store, &cwd, None, None, write) {
                 Ok(pkt) => {
@@ -149,10 +261,10 @@ pub fn dispatch_main() -> i32 {
         "checkpoint" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("show");
             let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let db_path = home_dir()
-                .map(|h| h.join(".ctxbuf").join("store.db"))
-                .unwrap_or_else(|_| PathBuf::from(".ctxbuf/store.db"));
-            let mut store = ContextModeStore::new(Some(db_path));
+            let mut store = match open_store(home) {
+                Ok(store) => store,
+                Err(code) => return code,
+            };
             match sub {
                 "show" => match store.get_checkpoint(&cwd.to_string_lossy()) {
                     Some(cp) => {
@@ -179,10 +291,10 @@ pub fn dispatch_main() -> i32 {
         }
         "tee-filter" => {
             let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let db_path = home_dir()
-                .map(|h| h.join(".ctxbuf").join("store.db"))
-                .unwrap_or_else(|_| PathBuf::from(".ctxbuf/store.db"));
-            let mut store = ContextModeStore::new(Some(db_path));
+            let mut store = match open_store(home) {
+                Ok(store) => store,
+                Err(code) => return code,
+            };
             let cmd_args = args
                 .iter()
                 .position(|a| a == "--")
@@ -196,5 +308,77 @@ pub fn dispatch_main() -> i32 {
             eprint!("{HELP}");
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os(path: &str) -> Option<OsString> {
+        Some(OsString::from(path))
+    }
+
+    #[test]
+    fn state_dir_precedence_flag_over_env_over_default() {
+        // Absolute on both Unix and Windows.
+        let (flag, env, user) = if cfg!(windows) {
+            (r"C:\flag", r"C:\env", r"C:\users\me")
+        } else {
+            ("/flag", "/env", "/home/me")
+        };
+        assert_eq!(
+            resolve_state_dir(Some(Path::new(flag)), os(env), os(user)).unwrap(),
+            PathBuf::from(flag)
+        );
+        assert_eq!(
+            resolve_state_dir(None, os(env), os(user)).unwrap(),
+            PathBuf::from(env)
+        );
+        assert_eq!(
+            resolve_state_dir(None, None, os(user)).unwrap(),
+            PathBuf::from(user).join(".ctxbuf")
+        );
+    }
+
+    #[test]
+    fn state_dir_rejects_relative_and_empty_overrides() {
+        for bad in ["", "relative", "relative/dir"] {
+            assert!(resolve_state_dir(Some(Path::new(bad)), None, None).is_err());
+            assert!(resolve_state_dir(None, os(bad), None).is_err());
+        }
+        // No override and no usable home directory is a clean error.
+        assert!(resolve_state_dir(None, None, None).is_err());
+        assert!(resolve_state_dir(None, None, os("")).is_err());
+    }
+
+    #[test]
+    fn take_home_flag_only_parses_leading_flag() {
+        // Absolute on Unix and Windows (`/tmp/x` is not absolute on Windows).
+        let dir = std::env::temp_dir().join("x");
+        let (home, rest) = take_home_flag(vec![
+            "--home".into(),
+            dir.to_string_lossy().into_owned(),
+            "recent".into(),
+        ])
+        .unwrap();
+        assert_eq!(home, Some(dir));
+        assert_eq!(rest, ["recent"]);
+
+        // A captured command's own --home is left alone.
+        let (home, rest) = take_home_flag(vec![
+            "capture".into(),
+            "--".into(),
+            "tool".into(),
+            "--home".into(),
+            "/tmp/y".into(),
+        ])
+        .unwrap();
+        assert_eq!(home, None);
+        assert_eq!(rest.len(), 5);
+
+        assert!(take_home_flag(vec!["--home".into()]).is_err());
+        assert!(take_home_flag(vec!["--home".into(), "relative".into()]).is_err());
+        assert!(take_home_flag(vec!["--home=".into()]).is_err());
     }
 }

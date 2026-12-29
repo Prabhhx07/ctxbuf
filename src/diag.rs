@@ -33,7 +33,8 @@ pub(crate) const USAGE: &str = "\
   log RUN START [END]                          Preview a 1-based log line range\n\
   search --run RUN TEXT [--json]               Find literal text in a captured log\n\
   index FILE                                   Index a workspace text file\n\
-  search QUERY [--json]                        Find ranked snippets in indexed files\n";
+  search QUERY [--json]                        Find ranked snippets in indexed files\n\
+  (state dir: --home DIR > $CTXBUF_HOME > ~/.ctxbuf)\n";
 
 struct Report {
     text: String,
@@ -110,7 +111,7 @@ struct Workspace {
 }
 
 impl Workspace {
-    fn open() -> io::Result<Self> {
+    fn open(home: Option<&Path>) -> io::Result<Self> {
         let cwd = fs::canonicalize(std::env::current_dir()?)?;
         let root = cwd
             .ancestors()
@@ -128,16 +129,7 @@ impl Workspace {
                 (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
             },
         );
-        let home = std::env::var_os("CTXBUF_HOME")
-            .filter(|p| !p.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                    .filter(|p| !p.is_empty())
-                    .map(|p| PathBuf::from(p).join(".ctxbuf"))
-            })
-            .filter(|p| p.is_absolute())
-            .ok_or_else(|| io::Error::other("set CTXBUF_HOME to an absolute state directory"))?;
+        let home = crate::cli::state_dir(home).map_err(io::Error::other)?;
         Ok(Self {
             root: root.to_path_buf(),
             state: home.join(format!("{key:016x}")),
@@ -795,8 +787,8 @@ fn positive_number(text: &str) -> WorkResult<u64> {
     Ok(value)
 }
 
-fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
-    let workspace = Workspace::open()?;
+fn execute(args: &[String], home: Option<&Path>, out: &mut Report) -> WorkResult<i32> {
+    let workspace = Workspace::open(home)?;
     match args {
         [cmd, rest @ ..] if cmd == "capture" => {
             let (timeout_ms, rest) = match rest {
@@ -882,9 +874,9 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
     Ok(0)
 }
 
-pub(crate) fn dispatch(args: &[String]) -> i32 {
+pub(crate) fn dispatch(args: &[String], home: Option<&Path>) -> i32 {
     let mut out = Report::new();
-    let code = match execute(args, &mut out) {
+    let code = match execute(args, home, &mut out) {
         Ok(code) => code,
         Err(err) => {
             let _ = write!(out, "ctxbuf: ");

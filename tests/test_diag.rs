@@ -378,3 +378,99 @@ fn json_flag_prints_parseable_json_for_recent_show_diff_and_search() {
         .unwrap();
     assert!(!invalid.status.success());
 }
+
+#[test]
+fn home_flag_and_ctxbuf_home_override_state_dir_for_all_commands() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("workspace");
+    let fake_home = tmp.path().join("fake-home");
+    let env_state = tmp.path().join("env-state");
+    let flag_state = tmp.path().join("flag-state");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&fake_home).unwrap();
+
+    // Default: ~/.ctxbuf under HOME (USERPROFILE on Windows), no env.
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ctxbuf"));
+    cmd.current_dir(&root)
+        .env_remove("CTXBUF_HOME")
+        .env("HOME", &fake_home)
+        .env("USERPROFILE", &fake_home)
+        .args(["checkpoint", "show"]);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(fake_home.join(".ctxbuf").join("store.db").is_file());
+
+    // CTXBUF_HOME: checkpoint (cli.rs) now honors it, not just diag.
+    let out = command(&root, &env_state)
+        .args(["checkpoint", "show"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(env_state.join("store.db").is_file());
+
+    // --home beats CTXBUF_HOME for diag commands: capture lands in the
+    // flag directory even though the env points elsewhere.
+    let mut capture = command(&root, &env_state);
+    capture.args(["--home", flag_state.to_str().unwrap(), "capture", "--"]);
+    shell(
+        &mut capture,
+        "[Console]::Out.WriteLine('error: flagged')",
+        "printf 'error: flagged\\n'",
+    );
+    let capture = capture.output().unwrap();
+    assert!(capture.status.success(), "{}", stdout(&capture));
+    let id = run_id(&capture).to_string();
+
+    let recent_flag = command(&root, &env_state)
+        .args(["--home", flag_state.to_str().unwrap(), "recent"])
+        .output()
+        .unwrap();
+    assert!(
+        stdout(&recent_flag).contains(&id),
+        "{}",
+        stdout(&recent_flag)
+    );
+    // The env directory never saw that run.
+    let recent_env = command(&root, &env_state).arg("recent").output().unwrap();
+    assert!(
+        stdout(&recent_env).contains("No completed runs"),
+        "{}",
+        stdout(&recent_env)
+    );
+
+    // --home also beats CTXBUF_HOME for checkpoint's store.
+    let flag_store = tmp.path().join("flag-store");
+    let out = command(&root, &env_state)
+        .args(["--home", flag_store.to_str().unwrap(), "checkpoint", "show"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(flag_store.join("store.db").is_file());
+
+    // Relative or empty overrides fail cleanly, whichever source set them.
+    for (args, env) in [
+        (vec!["--home", "relative", "recent"], None),
+        (vec!["--home=", "recent"], None),
+        (vec!["--home"], None),
+        (vec!["recent"], Some("relative")),
+        (vec!["checkpoint", "show"], Some("")),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ctxbuf"));
+        cmd.current_dir(&root).args(&args);
+        match env {
+            Some(value) => {
+                cmd.env("CTXBUF_HOME", value);
+            }
+            None => {
+                cmd.env_remove("CTXBUF_HOME");
+            }
+        }
+        let out = cmd.output().unwrap();
+        assert!(!out.status.success(), "{args:?} unexpectedly succeeded");
+        let combined = format!("{}{}", stdout(&out), String::from_utf8_lossy(&out.stderr));
+        assert!(
+            combined.contains("--home") || combined.contains("CTXBUF_HOME"),
+            "{args:?}: {combined}"
+        );
+    }
+}

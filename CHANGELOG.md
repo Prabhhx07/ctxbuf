@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - `--json` output flag for `recent`, `show`, `diff`, and `search` (#10): machine-readable stdout for scripts and agent hooks; default human-readable output is unchanged.
+- `--home <DIR>` global flag and consistent `CTXBUF_HOME` handling across all subcommands, sharing one state-dir helper (`--home` > `CTXBUF_HOME` > `~/.ctxbuf`); relative or empty values fail with a clear error.
 - `.github/workflows/claim.yml` for `/claim` and `/unclaim` issue assignment (max 2 active claims per contributor, 7-day stale auto-release).
 - `assets/social-preview.png` (1280×640 OpenGraph banner).
 - `lhm.plugin.json` for LobeHub MCP Marketplace (`chronostrophe-ctxbuf`).
