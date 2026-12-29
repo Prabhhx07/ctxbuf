@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Plugin & marketplace bundles for **Claude Code** (`.claude-plugin/marketplace.json`, `plugins/claude/`), **Codex CLI** (`.agents/plugins/marketplace.json`, `plugins/codex/`), and **Antigravity** (`plugins/antigravity/`), each offering both `ctxbuf` (full) and `ctxbuf-readonly` (`--profile readonly`) plus the canonical `skills/ctxbuf/SKILL.md`.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

@@ -1,0 +1,18 @@
+{
+  "name": "ctxbuf",
+  "displayName": "ctxbuf",
+  "version": "0.3.0",
+  "description": "Lossless, permission-safe, zero-lie local context buffer for AI coding agents: SQLite FTS5/zstd recall, DiagnosticParser + SARIF, ctxbuf:// resources, and bounded 8.8 KB MCP replies.",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "chronostrophe",
+    "url": "https://github.com/chronostrophe"
+  },
+  "homepage": "https://github.com/chronostrophe/ctxbuf",
+  "repository": "https://github.com/chronostrophe/ctxbuf",
+  "suggestedPrompts": [
+    "Capture cargo test with ctxbuf and diff diagnostics against the previous run",
+    "Search the latest failing run log for the root error using ctxbuf",
+    "Export diagnostics for the latest ctxbuf run as SARIF 2.1.0"
+  ]
+}

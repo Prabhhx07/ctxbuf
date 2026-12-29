@@ -1,0 +1,20 @@
+{
+  "name": "ctxbuf",
+  "owner": {
+    "name": "chronostrophe",
+    "url": "https://github.com/chronostrophe"
+  },
+  "description": "Lossless, permission-safe, zero-lie local context buffer plugins for Claude Code (full and readonly MCP profiles).",
+  "plugins": [
+    {
+      "name": "ctxbuf",
+      "source": "./plugins/claude/ctxbuf",
+      "description": "Full ctxbuf MCP server (8 tools + ctxbuf:// resources) and workflow skill. Requires ctxbuf binary on PATH."
+    },
+    {
+      "name": "ctxbuf-readonly",
+      "source": "./plugins/claude/ctxbuf-readonly",
+      "description": "Readonly ctxbuf MCP server (--profile readonly: zero shell exec, zero SSRF, zero destructive deletes) plus ctxbuf:// resources and skill."
+    }
+  ]
+}

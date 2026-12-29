@@ -1,0 +1,18 @@
+{
+  "name": "ctxbuf-readonly",
+  "version": "0.3.0",
+  "description": "Zero-exec, zero-SSRF, zero-delete ctxbuf MCP server (--profile readonly: ctx_search, ctx_resume, ctx_stats, ctx_doctor + ctxbuf:// resources).",
+  "author": {
+    "name": "chronostrophe",
+    "url": "https://github.com/chronostrophe"
+  },
+  "homepage": "https://github.com/chronostrophe/ctxbuf",
+  "repository": "https://github.com/chronostrophe/ctxbuf",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "mcp": "./mcp.json",
+      "skills": "./skills"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "ctxbuf-readonly",
+  "displayName": "ctxbuf (Readonly)",
+  "version": "0.3.0",
+  "description": "Zero-exec, zero-SSRF, zero-delete local context buffer for AI coding agents (--profile readonly: ctx_search, ctx_resume, ctx_stats, ctx_doctor, and ctxbuf:// resources).",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "chronostrophe",
+    "url": "https://github.com/chronostrophe"
+  },
+  "homepage": "https://github.com/chronostrophe/ctxbuf",
+  "repository": "https://github.com/chronostrophe/ctxbuf",
+  "suggestedPrompts": [
+    "Search indexed logs for the latest failure without executing shell commands",
+    "Inspect diagnostics from ctxbuf://runs via the readonly MCP profile",
+    "Show local store health and context savings with ctx_doctor and ctx_stats"
+  ]
+}

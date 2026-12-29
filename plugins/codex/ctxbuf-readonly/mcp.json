@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ctxbuf-readonly": {
+      "command": "ctxbuf",
+      "args": ["mcp", "--profile", "readonly"]
+    }
+  }
+}

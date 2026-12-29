@@ -1,0 +1,18 @@
+{
+  "name": "ctxbuf",
+  "version": "0.3.0",
+  "description": "Lossless, permission-safe, zero-lie local context buffer for AI coding agents (full 8-tool MCP server + ctxbuf:// resources).",
+  "author": {
+    "name": "chronostrophe",
+    "url": "https://github.com/chronostrophe"
+  },
+  "homepage": "https://github.com/chronostrophe/ctxbuf",
+  "repository": "https://github.com/chronostrophe/ctxbuf",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "mcp": "./mcp.json",
+      "skills": "./skills"
+    }
+  }
+}

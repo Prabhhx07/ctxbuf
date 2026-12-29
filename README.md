@@ -87,6 +87,29 @@ ctxbuf bench --json
 ctxbuf show <run-id> --sarif
 ```
 
+## Plugins & Marketplaces
+
+All three marketplaces ship **both** `ctxbuf` (full 8-tool MCP server) and `ctxbuf-readonly` (`--profile readonly`: zero shell exec, zero SSRF, zero destructive deletes) plus the shared `skills/ctxbuf/SKILL.md` workflow guide.
+
+> **Prerequisite:** Install the `ctxbuf` binary (`cargo install ctxbuf` or download a [GitHub Release archive](https://github.com/chronostrophe/ctxbuf/releases)) so `ctxbuf` is on `PATH`.
+
+- **Claude Code:**
+  ```text
+  /plugin marketplace add chronostrophe/ctxbuf
+  /plugin install ctxbuf@ctxbuf
+  # or: /plugin install ctxbuf-readonly@ctxbuf
+  ```
+- **Codex CLI:**
+  ```sh
+  codex plugin marketplace add chronostrophe/ctxbuf
+  codex plugin add ctxbuf@ctxbuf
+  # or: codex plugin add ctxbuf-readonly@ctxbuf
+  ```
+- **Antigravity:**
+  Copy `plugins/antigravity/ctxbuf` (or `plugins/antigravity/ctxbuf-readonly`) into `~/.gemini/config/plugins/` (Windows: `%USERPROFILE%\.gemini\config\plugins\`), or keep it workspace-scoped under `.agents/plugins/`.
+
+> **Note:** If you already run another MCP server that exposes the same `ctx_*` tool names (e.g., `context-mode`), install `ctxbuf` in an isolated workspace or enable only one at a time to avoid tool-name collisions.
+
 ## MCP Resources
 
 | URI Template | Purpose |
