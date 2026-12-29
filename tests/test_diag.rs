@@ -196,3 +196,185 @@ fn persists_timeout_separately_from_a_child_returning_124() {
     assert_eq!(exits.status.code(), Some(124));
     assert!(!stdout(&exits).contains("(timeout)"));
 }
+
+fn parse_json(output: &Output) -> serde_json::Value {
+    assert!(output.status.success(), "{}", stdout(output));
+    serde_json::from_str(stdout(output)).expect("stdout is valid JSON")
+}
+
+#[test]
+fn json_flag_prints_parseable_json_for_recent_show_diff_and_search() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("workspace");
+    let state = tmp.path().join("state");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+
+    // Empty state is still valid JSON, and human output is untouched.
+    let empty = command(&root, &state)
+        .args(["recent", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(parse_json(&empty)["runs"].as_array().unwrap().len(), 0);
+    let empty_human = command(&root, &state).arg("recent").output().unwrap();
+    assert_eq!(
+        stdout(&empty_human),
+        "No completed runs in this workspace.\n"
+    );
+
+    let mut before = command(&root, &state);
+    before.args(["capture", "--"]);
+    shell(
+        &mut before,
+        "[Console]::Error.WriteLine('error: cleared'); [Console]::Out.WriteLine('error: persistent'); exit 7",
+        "printf 'error: cleared\\n' >&2; printf 'error: persistent\\n'; exit 7",
+    );
+    let before = before.output().unwrap();
+    assert_eq!(before.status.code(), Some(7), "{}", stdout(&before));
+
+    let mut after = command(&root, &state);
+    after.args(["capture", "--"]);
+    shell(
+        &mut after,
+        "[Console]::Out.WriteLine('error: persistent'); [Console]::Error.WriteLine('error: new'); exit 2",
+        "printf 'error: persistent\\n'; printf 'error: new\\n' >&2; exit 2",
+    );
+    let after = after.output().unwrap();
+    assert_eq!(after.status.code(), Some(2), "{}", stdout(&after));
+    let (before_id, after_id) = (run_id(&before), run_id(&after));
+
+    fs::write(
+        root.join("notes.md"),
+        "# Findings\n\nA unique triceratops diverged at step four.\n",
+    )
+    .unwrap();
+    let added = command(&root, &state)
+        .args(["index", "notes.md"])
+        .output()
+        .unwrap();
+    assert!(added.status.success(), "{}", stdout(&added));
+
+    // recent --json: newest first, same fields as the human status line.
+    let recent = command(&root, &state)
+        .args(["recent", "--json"])
+        .output()
+        .unwrap();
+    let recent = parse_json(&recent);
+    let runs = recent["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0]["run"], after_id);
+    assert_eq!(runs[0]["exit_code"], 2);
+    assert_eq!(runs[1]["run"], before_id);
+    assert_eq!(runs[1]["exit_code"], 7);
+    assert_eq!(runs[1]["timed_out"], false);
+    assert!(!runs[1]["program"].as_str().unwrap().is_empty());
+
+    // show --json: run fields plus the recognized diagnostics.
+    let show = command(&root, &state)
+        .args(["show", before_id, "--json"])
+        .output()
+        .unwrap();
+    let show = parse_json(&show);
+    assert_eq!(show["run"], before_id);
+    assert_eq!(show["exit_code"], 7);
+    assert_eq!(show["diagnostic_count"], 2);
+    let diagnostics = show["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 2);
+    assert_eq!(diagnostics[0]["line"], 1);
+    assert_eq!(diagnostics[0]["count"], 1);
+    assert_eq!(diagnostics[0]["message"], "error: cleared");
+    assert_eq!(diagnostics[1]["line"], 2);
+    assert_eq!(diagnostics[1]["message"], "error: persistent");
+    let log = show["log"].as_str().unwrap();
+    assert!(log.ends_with("output.log"), "{log}");
+    assert_eq!(
+        show["bytes"].as_u64().unwrap(),
+        fs::metadata(log).unwrap().len()
+    );
+
+    // diff --json: full counts plus bounded new/cleared/still-present rows.
+    let diff = command(&root, &state)
+        .args(["diff", before_id, after_id, "--json"])
+        .output()
+        .unwrap();
+    let diff = parse_json(&diff);
+    assert_eq!(diff["before"]["run"], before_id);
+    assert_eq!(diff["after"]["run"], after_id);
+    assert_eq!(diff["counts"]["new"], 1);
+    assert_eq!(diff["counts"]["cleared"], 1);
+    assert_eq!(diff["counts"]["still_present"], 1);
+    assert_eq!(diff["new"][0]["message"], "error: new");
+    assert_eq!(diff["cleared"][0]["message"], "error: cleared");
+    assert_eq!(diff["still_present"][0]["message"], "error: persistent");
+    assert_eq!(diff["still_present"][0]["before_count"], 1);
+    assert_eq!(diff["still_present"][0]["after_count"], 1);
+
+    // search --json (indexed files).
+    let search = command(&root, &state)
+        .args(["search", "triceratops", "--json"])
+        .output()
+        .unwrap();
+    let search = parse_json(&search);
+    assert_eq!(search["query"], "triceratops");
+    assert_eq!(search["total"], 1);
+    let hits = search["hits"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["path"], "notes.md");
+    assert!(
+        hits[0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("triceratops diverged")
+    );
+
+    // search --run --json (literal text in a captured log).
+    let run_search = command(&root, &state)
+        .args(["search", "--run", before_id, "persistent", "--json"])
+        .output()
+        .unwrap();
+    let run_search = parse_json(&run_search);
+    assert_eq!(run_search["run"], before_id);
+    assert_eq!(run_search["query"], "persistent");
+    assert_eq!(run_search["more"], false);
+    let matches = run_search["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["line"], 2);
+    assert_eq!(matches[0]["text"], "error: persistent");
+    assert_eq!(matches[0]["clipped"], false);
+
+    // Without --json the human output is unchanged (and not JSON).
+    let human_recent = command(&root, &state).arg("recent").output().unwrap();
+    assert!(human_recent.status.success());
+    assert_eq!(run_id(&human_recent), after_id);
+    assert!(stdout(&human_recent).contains("exit=7"));
+    assert!(serde_json::from_str::<serde_json::Value>(stdout(&human_recent)).is_err());
+    let human_recent_again = command(&root, &state).arg("recent").output().unwrap();
+    assert_eq!(human_recent.stdout, human_recent_again.stdout);
+
+    let human_show = command(&root, &state)
+        .args(["show", before_id])
+        .output()
+        .unwrap();
+    assert!(stdout(&human_show).contains("2 distinct recognized diagnostics"));
+    assert!(stdout(&human_show).contains("L1 (1×): error: cleared"));
+
+    let human_diff = command(&root, &state)
+        .args(["diff", before_id, after_id])
+        .output()
+        .unwrap();
+    assert!(stdout(&human_diff).contains("1 new, 1 cleared, 1 still present"));
+
+    let human_search = command(&root, &state)
+        .args(["search", "triceratops"])
+        .output()
+        .unwrap();
+    assert!(stdout(&human_search).contains("1 indexed matches; showing 1"));
+    assert!(stdout(&human_search).contains("notes.md:"));
+
+    // A stray argument after --json is still invalid.
+    let invalid = command(&root, &state)
+        .args(["recent", "--json", "extra"])
+        .output()
+        .unwrap();
+    assert!(!invalid.status.success());
+}

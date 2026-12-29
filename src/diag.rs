@@ -3,6 +3,7 @@
 use memchr::{memchr, memmem::Finder};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 use std::fmt::{self, Write as _};
@@ -26,13 +27,13 @@ const MAX_INDEX_BYTES: u64 = 50 * 1024 * 1024;
 #[allow(dead_code)]
 pub(crate) const USAGE: &str = "\
   capture [--timeout-ms N] -- PROGRAM [ARG...]   Run once; keep the full log locally\n\
-  recent                                       List recent completed runs\n\
-  show RUN                                     Inspect a captured run\n\
-  diff BEFORE AFTER                            Compare recognized diagnostics\n\
+  recent [--json]                              List recent completed runs\n\
+  show RUN [--json]                            Inspect a captured run\n\
+  diff BEFORE AFTER [--json]                   Compare recognized diagnostics\n\
   log RUN START [END]                          Preview a 1-based log line range\n\
-  search --run RUN TEXT                        Find literal text in a captured log\n\
+  search --run RUN TEXT [--json]               Find literal text in a captured log\n\
   index FILE                                   Index a workspace text file\n\
-  search QUERY                                 Find ranked snippets in indexed files\n";
+  search QUERY [--json]                        Find ranked snippets in indexed files\n";
 
 struct Report {
     text: String,
@@ -48,13 +49,7 @@ impl Report {
     }
 
     fn preview(&mut self, text: &str) -> fmt::Result {
-        let trimmed = text.trim_end_matches(['\r', '\n']);
-        let end = trimmed.floor_char_boundary(PREVIEW_BYTES);
-        self.write_str(&trimmed[..end])?;
-        if end < trimmed.len() {
-            self.write_str("…")?;
-        }
-        Ok(())
+        self.write_str(&preview_text(text))
     }
 
     fn print(self) -> io::Result<()> {
@@ -83,6 +78,30 @@ impl fmt::Write for Report {
         }
         Ok(())
     }
+}
+
+/// The bounded preview shown for a value in human output (trailing newlines
+/// trimmed, clipped to `PREVIEW_BYTES` with an ellipsis). JSON output uses
+/// the same preview so both forms stay bounded and consistent.
+fn preview_text(text: &str) -> String {
+    let trimmed = text.trim_end_matches(['\r', '\n']);
+    let end = trimmed.floor_char_boundary(PREVIEW_BYTES);
+    let mut preview = trimmed[..end].to_owned();
+    if end < trimmed.len() {
+        preview.push('…');
+    }
+    preview
+}
+
+/// Print one JSON value to stdout. This bypasses [`Report`], whose preview
+/// cap would corrupt JSON by clipping it; callers build the whole value
+/// first (with the same row/preview bounds as human output) so a failure
+/// never leaves partial JSON on stdout.
+fn print_json(value: &Value) -> WorkResult<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{}", serde_json::to_string_pretty(value)?)?;
+    out.flush()?;
+    Ok(())
 }
 
 struct Workspace {
@@ -229,7 +248,7 @@ fn capture(
     let pending = dir.join("status.pending");
     serde_json::to_writer(File::create(&pending)?, &status)?;
     fs::rename(&pending, dir.join("status.json"))?;
-    show(&id, &log_path, &status, out)?;
+    show(&id, &log_path, &status, out, false)?;
     Ok(exit_code)
 }
 
@@ -367,7 +386,67 @@ fn status_line(id: &str, status: &RunStatus, out: &mut Report) -> fmt::Result {
     writeln!(out)
 }
 
-fn show(id: &str, path: &Path, status: &RunStatus, out: &mut Report) -> WorkResult<()> {
+/// JSON form of one `status_line`: the same fields, with `program` (and
+/// `spawn_error`, when present) preview-bounded exactly as human output.
+fn run_json(id: &str, status: &RunStatus) -> Value {
+    let mut run = json!({
+        "run": id,
+        "exit_code": status.exit_code,
+        "timed_out": status.timed_out,
+        "bytes": status.bytes,
+        "program": preview_text(&status.program),
+    });
+    if let Some(error) = &status.spawn_error {
+        run["spawn_error"] = json!(preview_text(error));
+    }
+    run
+}
+
+fn diagnostic_json(line: u64, count: u64, message: &str) -> Value {
+    json!({ "line": line, "count": count, "message": preview_text(message) })
+}
+
+fn show(id: &str, path: &Path, status: &RunStatus, out: &mut Report, json: bool) -> WorkResult<()> {
+    if json {
+        let mut value = run_json(id, status);
+        value["log"] = json!(path.display().to_string());
+        if status.spawn_error.is_some() {
+            value["diagnostic_count"] = json!(0);
+            value["diagnostics"] = json!([]);
+            value["tail"] = json!([]);
+            return print_json(&value);
+        }
+        let (diagnostics, tail) = analyze(path, status.exit_code != 0)?;
+        // Same earliest-`ROWS` selection as the human listing below.
+        let mut first = BinaryHeap::new();
+        for (message, item) in &diagnostics {
+            first.push((item.first_line, message, item.count));
+            if first.len() > ROWS {
+                first.pop();
+            }
+        }
+        value["diagnostic_count"] = json!(diagnostics.len());
+        value["diagnostics"] = json!(
+            first
+                .into_sorted_vec()
+                .into_iter()
+                .map(|(line, message, count)| diagnostic_json(line, count, message))
+                .collect::<Vec<_>>()
+        );
+        value["tail"] = if diagnostics.is_empty() {
+            json!(
+                tail.into_iter()
+                    .map(|(line, message)| json!({
+                        "line": line,
+                        "message": preview_text(&message),
+                    }))
+                    .collect::<Vec<_>>()
+            )
+        } else {
+            json!([])
+        };
+        return print_json(&value);
+    }
     status_line(id, status, out)?;
     writeln!(out, "Log: {}", path.display())?;
     if let Some(error) = &status.spawn_error {
@@ -409,11 +488,66 @@ fn show(id: &str, path: &Path, status: &RunStatus, out: &mut Report) -> WorkResu
     Ok(())
 }
 
-fn diff(workspace: &Workspace, before: &str, after: &str, out: &mut Report) -> WorkResult<()> {
+fn diff(
+    workspace: &Workspace,
+    before: &str,
+    after: &str,
+    out: &mut Report,
+    json: bool,
+) -> WorkResult<()> {
     let before_dir = workspace.run_dir(before)?;
     let after_dir = workspace.run_dir(after)?;
     let before_status = load_status(&before_dir)?;
     let after_status = load_status(&after_dir)?;
+    if json {
+        // Checked before printing anything, so an error never follows
+        // partial JSON on stdout (same message as the human path).
+        if before_status.spawn_error.is_some() || after_status.spawn_error.is_some() {
+            return Err(io::Error::other(
+                "cannot compare diagnostics: a command did not start; use show",
+            )
+            .into());
+        }
+        let (old, _) = analyze(&before_dir.join("output.log"), false)?;
+        let (new, _) = analyze(&after_dir.join("output.log"), false)?;
+        // Same first-three-per-category bound as the human listing below;
+        // `counts` always reports the full totals.
+        let mut added = Vec::new();
+        let mut cleared = Vec::new();
+        let mut kept = Vec::new();
+        for (message, item) in &new {
+            if let Some(previous) = old.get(message) {
+                if kept.len() < 3 {
+                    kept.push(json!({
+                        "line": item.first_line,
+                        "before_count": previous.count,
+                        "after_count": item.count,
+                        "message": preview_text(message),
+                    }));
+                }
+            } else if added.len() < 3 {
+                added.push(diagnostic_json(item.first_line, item.count, message));
+            }
+        }
+        for (message, item) in &old {
+            if !new.contains_key(message) && cleared.len() < 3 {
+                cleared.push(diagnostic_json(item.first_line, item.count, message));
+            }
+        }
+        let shared = new.keys().filter(|key| old.contains_key(*key)).count();
+        return print_json(&json!({
+            "before": run_json(before, &before_status),
+            "after": run_json(after, &after_status),
+            "counts": {
+                "new": new.len() - shared,
+                "cleared": old.len() - shared,
+                "still_present": shared,
+            },
+            "new": added,
+            "cleared": cleared,
+            "still_present": kept,
+        }));
+    }
     status_line(before, &before_status, out)?;
     status_line(after, &after_status, out)?;
     if before_status.spawn_error.is_some() || after_status.spawn_error.is_some() {
@@ -486,10 +620,13 @@ fn diff(workspace: &Workspace, before: &str, after: &str, out: &mut Report) -> W
     Ok(())
 }
 
-fn recent(workspace: &Workspace, out: &mut Report) -> WorkResult<()> {
+fn recent(workspace: &Workspace, out: &mut Report, json: bool) -> WorkResult<()> {
     let entries = match fs::read_dir(workspace.runs()) {
         Ok(entries) => entries,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            if json {
+                return print_json(&json!({ "runs": [] }));
+            }
             writeln!(out, "No completed runs in this workspace.")?;
             return Ok(());
         }
@@ -504,6 +641,15 @@ fn recent(workspace: &Workspace, out: &mut Report) -> WorkResult<()> {
                 latest.pop();
             }
         }
+    }
+    if json {
+        // Load every status before printing, so a failure cannot leave
+        // partial JSON on stdout.
+        let mut runs = Vec::new();
+        for Reverse(id) in latest.into_sorted_vec() {
+            runs.push(run_json(&id, &load_status(&workspace.run_dir(&id)?)?));
+        }
+        return print_json(&json!({ "runs": runs }));
     }
     if latest.is_empty() {
         writeln!(out, "No completed runs in this workspace.")?;
@@ -521,12 +667,16 @@ fn preview_log(
     start: u64,
     end: u64,
     out: &mut Report,
+    json: bool,
 ) -> WorkResult<()> {
     let dir = workspace.run_dir(id)?;
     let path = dir.join("output.log");
-    writeln!(out, "Log: {}", path.display())?;
+    if !json {
+        writeln!(out, "Log: {}", path.display())?;
+    }
     let mut rows = 0;
     let mut more = false;
+    let mut matches = Vec::new();
     scan_log(&path, needle, |line, bytes, clipped, matched| {
         if line < start || (needle.is_some() && !matched) {
             return true;
@@ -539,15 +689,32 @@ fn preview_log(
             return false;
         }
         rows += 1;
-        // Formatting into Report cannot fail.
-        let _ = write!(out, "L{line}: ");
-        let _ = out.preview(&String::from_utf8_lossy(bytes));
-        if clipped {
-            let _ = write!(out, " [long line; see raw log]");
+        if json {
+            matches.push(json!({
+                "line": line,
+                "text": preview_text(&String::from_utf8_lossy(bytes)),
+                "clipped": clipped,
+            }));
+        } else {
+            // Formatting into Report cannot fail.
+            let _ = write!(out, "L{line}: ");
+            let _ = out.preview(&String::from_utf8_lossy(bytes));
+            if clipped {
+                let _ = write!(out, " [long line; see raw log]");
+            }
+            let _ = writeln!(out);
         }
-        let _ = writeln!(out);
         line < end && !out.clipped
     })?;
+    if json {
+        return print_json(&json!({
+            "run": id,
+            "query": needle,
+            "log": path.display().to_string(),
+            "matches": matches,
+            "more": more,
+        }));
+    }
     if rows == 0 {
         writeln!(out, "No matching lines.")?;
     } else if more {
@@ -594,8 +761,23 @@ fn index(workspace: &Workspace, name: &str, out: &mut Report) -> WorkResult<()> 
     Ok(())
 }
 
-fn search(workspace: &Workspace, query: &str, out: &mut Report) -> WorkResult<()> {
+fn search(workspace: &Workspace, query: &str, out: &mut Report, json: bool) -> WorkResult<()> {
     let (total, hits) = diag_index::lookup(&workspace.index_path(), query, ROWS)?;
+    if json {
+        return print_json(&json!({
+            "query": query,
+            "total": total,
+            "hits": hits
+                .into_iter()
+                .map(|hit| json!({
+                    "path": hit.path,
+                    "start_line": hit.start_line,
+                    "end_line": hit.end_line,
+                    "snippet": preview_text(&hit.snippet),
+                }))
+                .collect::<Vec<_>>(),
+        }));
+    }
     writeln!(out, "{total} indexed matches; showing {}", hits.len())?;
     for hit in hits {
         writeln!(out, "{}:{}-{}", hit.path, hit.start_line, hit.end_line)?;
@@ -633,12 +815,20 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
                 io::Error::other("expected capture [--timeout-ms N] -- PROGRAM [ARG...]").into(),
             );
         }
-        [cmd] if cmd == "recent" => recent(&workspace, out)?,
+        [cmd] if cmd == "recent" => recent(&workspace, out, false)?,
+        [cmd, flag] if cmd == "recent" && flag == "--json" => recent(&workspace, out, true)?,
         [cmd, id] if cmd == "show" => {
             let dir = workspace.run_dir(id)?;
-            show(id, &dir.join("output.log"), &load_status(&dir)?, out)?;
+            show(id, &dir.join("output.log"), &load_status(&dir)?, out, false)?;
         }
-        [cmd, old, new] if cmd == "diff" => diff(&workspace, old, new, out)?,
+        [cmd, id, flag] if cmd == "show" && flag == "--json" => {
+            let dir = workspace.run_dir(id)?;
+            show(id, &dir.join("output.log"), &load_status(&dir)?, out, true)?;
+        }
+        [cmd, old, new] if cmd == "diff" => diff(&workspace, old, new, out, false)?,
+        [cmd, old, new, flag] if cmd == "diff" && flag == "--json" => {
+            diff(&workspace, old, new, out, true)?
+        }
         [cmd, id, first, rest @ ..] if cmd == "log" && rest.len() <= 1 => {
             let start = positive_number(first)?;
             let end = rest
@@ -649,7 +839,7 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
                     io::Error::other("expected a forward range of at most 100 lines").into(),
                 );
             }
-            preview_log(&workspace, id, None, start, end, out)?;
+            preview_log(&workspace, id, None, start, end, out, false)?;
         }
         [cmd, flag, id, query]
             if cmd == "search"
@@ -658,10 +848,28 @@ fn execute(args: &[String], out: &mut Report) -> WorkResult<i32> {
                 && query.len() <= 256
                 && !query.contains('\n') =>
         {
-            preview_log(&workspace, id, Some(query), 1, u64::MAX, out)?;
+            preview_log(&workspace, id, Some(query), 1, u64::MAX, out, false)?;
+        }
+        [cmd, flag, id, query, json_flag]
+            if cmd == "search"
+                && flag == "--run"
+                && json_flag == "--json"
+                && !query.trim().is_empty()
+                && query.len() <= 256
+                && !query.contains('\n') =>
+        {
+            preview_log(&workspace, id, Some(query), 1, u64::MAX, out, true)?;
         }
         [cmd, query] if cmd == "search" && !query.trim().is_empty() && query.len() <= 256 => {
-            search(&workspace, query, out)?
+            search(&workspace, query, out, false)?
+        }
+        [cmd, query, flag]
+            if cmd == "search"
+                && flag == "--json"
+                && !query.trim().is_empty()
+                && query.len() <= 256 =>
+        {
+            search(&workspace, query, out, true)?
         }
         [cmd, path] if cmd == "index" => index(&workspace, path, out)?,
         _ => {
