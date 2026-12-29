@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 - Permission-safe advisory `ctxbuf hook <pre-tool-use|post-tool-use|session-start|stop> --format <claude|codex|gemini>` handler (`src/hook.rs`); never emits `permissionDecision: "allow"` and fails open.
 - `--mcp-only` flag on `ctxbuf install --target <claude|codex|gemini|omp>`.

@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/ctxbuf.svg)](https://crates.io/crates/ctxbuf)
 [![docs.rs](https://docs.rs/ctxbuf/badge.svg)](https://docs.rs/ctxbuf)
 [![Glama score](https://glama.ai/mcp/servers/chronostrophe/ctxbuf/badges/score.svg)](https://glama.ai/mcp/servers/chronostrophe/ctxbuf)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-v0.2.2-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chronostrophe/ctxbuf)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-v0.3.0-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chronostrophe/ctxbuf)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-chronostrophe-ctxbuf-d9a4fcc7/badge.svg)](https://www.tensorblock.co/mcp/servers/github-chronostrophe-ctxbuf-d9a4fcc7)
 [![Listed in Awesome MCP Servers](https://sagargupta.online/awesome-mcp-servers/badge.svg)](https://github.com/Sagargupta16/awesome-mcp-servers)
@@ -36,6 +36,8 @@ command / log / file / URL
         ├── full raw log & zstd chunks (local SQLite WAL, zero cloud calls)
         └── bounded slice (<= 8.8 KB) ──► Claude Code / Codex / Gemini / any MCP client
 ```
+
+![ctxbuf v0.3.0 demo: zero-lie Jest setup crash capture, SARIF 2.1.0, honest Loss & Recall eval ledger, and readonly MCP profile](assets/demo.gif)
 
 ## Quickstart
 
