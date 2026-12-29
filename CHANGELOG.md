@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-29
+
+### Fixed / Security
+- Apply `scrub_secrets` environment stripping across **all** `execute_code_with_scrub` runtimes (Node, PowerShell, `cmd`, POSIX shell), not only Python (`src/executor.rs`).
+- Mark `ctx_execute` and `ctx_batch` MCP annotations `destructiveHint: true` and clarify that `ctx_execute` runs in a local subprocess with the caller's OS permissions rather than an isolated sandbox (`src/tools.rs`).
+- Redact secrets in `diag capture` *before* persisting `output.log` on disk and defensively redact `preview_text()` output (`src/diag.rs`).
+- Pin validated DNS socket addresses with a custom `ureq` `Resolver` in `fetch_url_safe()` so DNS rebinding cannot swap in a disallowed IP between validation and connect (`src/net_guard.rs`).
+
 ### Added
 - Plugin & marketplace bundles for **Claude Code** (`.claude-plugin/marketplace.json`, `plugins/claude/`), **Codex CLI** (`.agents/plugins/marketplace.json`, `plugins/codex/`), and **Antigravity** (`plugins/antigravity/`), each offering both `ctxbuf` (full) and `ctxbuf-readonly` (`--profile readonly`) plus the canonical `skills/ctxbuf/SKILL.md`.
 

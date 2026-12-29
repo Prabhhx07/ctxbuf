@@ -149,23 +149,51 @@ pub fn validate_url_and_resolve(url_str: &str) -> Result<(Url, Vec<SocketAddr>),
     Ok((parsed, addrs))
 }
 
+#[derive(Debug)]
+struct PinnedResolver(Vec<SocketAddr>);
+
+impl ureq::unversioned::resolver::Resolver for PinnedResolver {
+    fn resolve(
+        &self,
+        _uri: &ureq::http::Uri,
+        _config: &ureq::config::Config,
+        _timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        if self.0.is_empty() {
+            return Err(ureq::Error::HostNotFound);
+        }
+        let mut resolved = self.empty();
+        for addr in &self.0 {
+            if resolved.try_push(*addr).is_err() {
+                break;
+            }
+        }
+        Ok(resolved)
+    }
+}
+
 /// Fetch a URL safely with SSRF validation on the initial URL and every redirect hop.
+/// Connects using a pinned resolver built from the validated addresses so DNS rebinding
+/// cannot swap in a disallowed IP between validation and connect.
 pub fn fetch_url_safe(
     url_str: &str,
     timeout_ms: u64,
     max_bytes: usize,
     if_none_match: Option<&str>,
 ) -> Result<SafeFetchResult, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_millis(timeout_ms)))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .build()
-        .into();
-
     let mut current_url = url_str.trim().to_string();
     for hop in 0..=MAX_REDIRECTS {
-        let (parsed, _addrs) = validate_url_and_resolve(&current_url)?;
+        let (parsed, addrs) = validate_url_and_resolve(&current_url)?;
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_millis(timeout_ms)))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .build();
+        let agent = ureq::Agent::with_parts(
+            config,
+            ureq::unversioned::transport::DefaultConnector::default(),
+            PinnedResolver(addrs),
+        );
         let mut req = agent
             .get(parsed.as_str())
             .header("User-Agent", concat!("ctxbuf/", env!("CARGO_PKG_VERSION")));

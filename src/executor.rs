@@ -338,6 +338,7 @@ pub fn execute_code_with_scrub(
             cwd: Some(workdir),
             timeout_ms: t_ms,
             env,
+            scrub_secrets,
             ..Default::default()
         });
     }
@@ -399,6 +400,7 @@ pub fn execute_code_with_scrub(
             cwd: Some(workdir),
             timeout_ms: t_ms,
             env,
+            scrub_secrets,
             ..Default::default()
         });
     }
@@ -417,6 +419,7 @@ pub fn execute_code_with_scrub(
             cwd: Some(workdir),
             timeout_ms: t_ms,
             env,
+            scrub_secrets,
             ..Default::default()
         });
     }
@@ -443,6 +446,7 @@ pub fn execute_code_with_scrub(
             cwd: Some(workdir),
             timeout_ms: t_ms,
             env,
+            scrub_secrets,
             ..Default::default()
         })
     } else {
@@ -459,6 +463,7 @@ pub fn execute_code_with_scrub(
             cwd: Some(workdir),
             timeout_ms: t_ms,
             env,
+            scrub_secrets,
             ..Default::default()
         })
     }

@@ -85,7 +85,8 @@ impl fmt::Write for Report {
 /// trimmed, clipped to `PREVIEW_BYTES` with an ellipsis). JSON output uses
 /// the same preview so both forms stay bounded and consistent.
 fn preview_text(text: &str) -> String {
-    let trimmed = text.trim_end_matches(['\r', '\n']);
+    let redacted = crate::redact::redact_secrets(text).text;
+    let trimmed = redacted.trim_end_matches(['\r', '\n']);
     let end = trimmed.floor_char_boundary(PREVIEW_BYTES);
     let mut preview = trimmed[..end].to_owned();
     if end < trimmed.len() {
@@ -217,6 +218,30 @@ fn create_run(workspace: &Workspace) -> io::Result<(String, PathBuf)> {
 
 type WorkResult<T> = Result<T, Box<dyn std::error::Error>>;
 
+fn redact_log_in_place(path: &Path) -> io::Result<u64> {
+    let tmp_path = path.with_extension("log.redacted");
+    let mut reader = BufReader::new(File::open(path)?);
+    let mut writer = io::BufWriter::new(File::create(&tmp_path)?);
+    let mut line = Vec::new();
+    let mut total = 0u64;
+    loop {
+        line.clear();
+        let n = reader.read_until(b'\n', &mut line)?;
+        if n == 0 {
+            break;
+        }
+        let lossy = String::from_utf8_lossy(&line);
+        let redacted = crate::redact::redact_secrets(&lossy).text;
+        writer.write_all(redacted.as_bytes())?;
+        total += redacted.len() as u64;
+    }
+    writer.flush()?;
+    drop(writer);
+    drop(reader);
+    fs::rename(&tmp_path, path)?;
+    Ok(total)
+}
+
 fn capture(
     workspace: &Workspace,
     program: &str,
@@ -245,10 +270,11 @@ fn capture(
         },
         Err(err) => (127, false, Some(err.to_string())),
     };
+    let bytes = redact_log_in_place(&log_path)?;
     let status = RunStatus {
         exit_code,
         timed_out,
-        bytes: fs::metadata(&log_path)?.len(),
+        bytes,
         program: program.to_owned(),
         spawn_error,
     };

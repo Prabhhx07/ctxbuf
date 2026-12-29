@@ -18,10 +18,10 @@ pub fn tool_definitions() -> Value {
     json!([
         {
             "name": "ctx_execute",
-            "description": "Execute JavaScript, Python, PowerShell, or Shell code in a local sandbox to process large logs, filter data, or compute results without dumping raw output into the context window.",
+            "description": "Execute JavaScript, Python, PowerShell, or Shell code in a local subprocess (runs with the caller's OS permissions; not isolated) to process large logs, filter data, or compute results without dumping raw output into the context window.",
             "annotations": {
                 "readOnlyHint": false,
-                "destructiveHint": false,
+                "destructiveHint": true,
                 "idempotentHint": false,
                 "openWorldHint": false
             },
@@ -45,7 +45,7 @@ pub fn tool_definitions() -> Value {
             "description": "Run multiple shell commands sequentially, index all combined stdout/stderr into local SQLite FTS5/zstd storage, and return bounded Markdown snippets matching your queries (or a compact summary when queries are omitted). Prefer this over raw shell calls whenever running 2+ independent checks or verbose builds/tests.",
             "annotations": {
                 "readOnlyHint": false,
-                "destructiveHint": false,
+                "destructiveHint": true,
                 "idempotentHint": false,
                 "openWorldHint": false
             },
