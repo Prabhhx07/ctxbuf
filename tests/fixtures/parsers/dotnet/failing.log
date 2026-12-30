@@ -1,0 +1,18 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Calculator -> /home/runner/work/calculator/src/Calculator/bin/Debug/net8.0/Calculator.dll
+  Calculator.Tests -> /home/runner/work/calculator/tests/Calculator.Tests/bin/Debug/net8.0/Calculator.Tests.dll
+Test run for /home/runner/work/calculator/tests/Calculator.Tests/bin/Debug/net8.0/Calculator.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Failed Calculator.Tests.CalculatorTests.AddsNumbers [12 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 4
+Actual:   3
+  Stack Trace:
+     at Calculator.Tests.CalculatorTests.AddsNumbers() in /home/runner/work/calculator/tests/Calculator.Tests/CalculatorTests.cs:line 15
+
+Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 42 ms - Calculator.Tests.dll (net8.0)

@@ -1,0 +1,12 @@
+  Determining projects to restore...
+  Restored /home/runner/work/calculator/src/Calculator/Calculator.csproj (in 123 ms).
+  Restored /home/runner/work/calculator/tests/Calculator.Tests/Calculator.Tests.csproj (in 145 ms).
+/home/runner/work/calculator/src/Calculator/Program.cs(10,5): error CS1002: ; expected [/home/runner/work/calculator/src/Calculator/Calculator.csproj]
+
+Build FAILED.
+
+/home/runner/work/calculator/src/Calculator/Program.cs(10,5): error CS1002: ; expected [/home/runner/work/calculator/src/Calculator/Calculator.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:02.34
