@@ -6,6 +6,7 @@
 //! broken suites can never look green.
 
 pub mod cargo_rustc;
+pub mod dotnet;
 pub mod generic;
 pub mod jest_vitest;
 pub mod jvm;
@@ -65,6 +66,7 @@ pub fn builtin_parsers() -> &'static [&'static dyn DiagnosticParser] {
         &jest_vitest::JestVitestParser,
         &playwright::PlaywrightParser,
         &pytest::PytestParser,
+        &dotnet::DotnetParser,
         &jvm::JvmParser,
         &generic::GenericParser,
     ]

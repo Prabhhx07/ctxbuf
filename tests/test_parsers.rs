@@ -53,6 +53,104 @@ fn unparsed_nonzero_exit_preserves_tail_and_sets_flag() {
 }
 
 #[test]
+fn dotnet_failing_test_run_reports_failed_test_and_summary() {
+    let log = include_str!("fixtures/parsers/dotnet/failing.log");
+    let report = parse_log_text(log, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert!(!report.unparsed_failure);
+    assert_eq!(report.diagnostics.len(), 2);
+    assert_eq!(report.diagnostics[0].code.as_deref(), Some("TEST_FAILURE"));
+    assert_eq!(
+        report.diagnostics[0].location.as_deref(),
+        Some("Calculator.Tests.CalculatorTests.AddsNumbers")
+    );
+    assert_eq!(
+        report.diagnostics[1].code.as_deref(),
+        Some("TEST_RUN_FAILED")
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_setup_error));
+}
+
+#[test]
+fn dotnet_build_failure_before_tests_is_setup_error_and_deduped() {
+    let log = include_str!("fixtures/parsers/dotnet/setup_failure.log");
+    let report = parse_log_text(log, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert!(!report.unparsed_failure);
+    // MSBuild repeats the error in its end-of-build summary; it is one diagnostic.
+    assert_eq!(report.diagnostics.len(), 1);
+    let diag = &report.diagnostics[0];
+    assert_eq!(diag.code.as_deref(), Some("CS1002"));
+    assert_eq!(
+        diag.location.as_deref(),
+        Some("/home/runner/work/calculator/src/Calculator/Program.cs(10,5)")
+    );
+    assert_eq!(diag.message, "; expected");
+    assert!(diag.is_setup_error);
+}
+
+#[test]
+fn dotnet_restore_and_sdk_failures_are_setup_errors() {
+    let restore = "  Determining projects to restore...\n\
+        /home/runner/work/app/src/App/App.csproj : error NU1101: Unable to find package Contoso.Missing.Package. No packages exist with this id in source(s): nuget.org\n\
+          Failed to restore /home/runner/work/app/src/App/App.csproj (in 1.23 sec).\n";
+    let report = parse_log_text(restore, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert!(report.diagnostics.iter().all(|d| d.is_setup_error));
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.as_deref() == Some("NU1101"))
+    );
+
+    let sdk = "The command could not be loaded, possibly because:\n\
+        No .NET SDKs were found.\n";
+    let report = parse_log_text(sdk, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert_eq!(report.diagnostics.len(), 1);
+    assert_eq!(report.diagnostics[0].code.as_deref(), Some("SDK_NOT_FOUND"));
+    assert!(report.diagnostics[0].is_setup_error);
+}
+
+#[test]
+fn dotnet_testhost_crash_is_setup_error() {
+    let log = "Test run for /home/runner/work/app/tests/App.Tests/bin/Debug/net8.0/App.Tests.dll (.NETCoreApp,Version=v8.0)\n\
+        VSTest version 17.11.1 (x64)\n\
+        Starting test execution, please wait...\n\
+        Testhost process exited with error: Unhandled exception. System.IO.FileNotFoundException: Could not load file or assembly 'Contoso.Missing'.\n";
+    let report = parse_log_text(log, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert_eq!(report.diagnostics.len(), 1);
+    assert_eq!(
+        report.diagnostics[0].code.as_deref(),
+        Some("TESTHOST_FAILURE")
+    );
+    assert!(report.diagnostics[0].is_setup_error);
+}
+
+#[test]
+fn dotnet_warning_keeps_warning_severity_and_is_not_setup_error() {
+    let log = "/home/runner/work/app/src/App/Program.cs(3,13): warning CS0168: The variable 'unused' is declared but never used [/home/runner/work/app/src/App/App.csproj]\n\
+        Build succeeded.\n";
+    let report = parse_log_text(log, Some(0));
+    assert_eq!(report.parser, "dotnet");
+    assert_eq!(report.diagnostics.len(), 1);
+    assert_eq!(report.diagnostics[0].severity, DiagnosticSeverity::Warning);
+    assert_eq!(report.diagnostics[0].code.as_deref(), Some("CS0168"));
+    assert!(!report.diagnostics[0].is_setup_error);
+}
+
+#[test]
+fn dotnet_passed_summary_with_nonzero_exit_is_never_false_green() {
+    let log = "Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 40 ms - App.Tests.dll (net8.0)\n";
+    let report = parse_log_text(log, Some(1));
+    assert_eq!(report.parser, "dotnet");
+    assert!(report.diagnostics.is_empty());
+    assert!(report.unparsed_failure);
+}
+
+#[test]
 fn jvm_maven_failing_test_run_reports_failed_test_once() {
     let log = include_str!("fixtures/parsers/jvm/failing.log");
     let report = parse_log_text(log, Some(1));
