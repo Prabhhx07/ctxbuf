@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- Guard against false-green summaries on non-zero exits (`#33` by `@SuNeK9`, closes `#30`): emit `UNPARSED FAILURE` marker on short unparsed failures and check `unparsed_failure` against the truncated 120-line preview so misleading `PASS (0) FAIL (0)` counters never hide real diagnostics; preserve raw whitespace on non-empty parser tail lines; add 6 integration tests (`tests/test_zero_lie.rs`) including 256 seeded UTF-8/CRLF/ANSI logs.
+
 ## [0.3.1] - 2026-12-29
 
 ### Fixed / Security

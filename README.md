@@ -3,7 +3,8 @@
 [![crates.io](https://img.shields.io/crates/v/ctxbuf.svg)](https://crates.io/crates/ctxbuf)
 [![docs.rs](https://docs.rs/ctxbuf/badge.svg)](https://docs.rs/ctxbuf)
 [![Glama score](https://glama.ai/mcp/servers/chronostrophe/ctxbuf/badges/score.svg)](https://glama.ai/mcp/servers/chronostrophe/ctxbuf)
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-v0.3.0-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chronostrophe/ctxbuf)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-v0.3.1-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chronostrophe/ctxbuf)
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/ctxbuf/)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-chronostrophe-ctxbuf-d9a4fcc7/badge.svg)](https://www.tensorblock.co/mcp/servers/github-chronostrophe-ctxbuf-d9a4fcc7)
 [![Listed in Awesome MCP Servers](https://sagargupta.online/awesome-mcp-servers/badge.svg)](https://github.com/Sagargupta16/awesome-mcp-servers)
@@ -150,13 +151,15 @@ Official MCP Registry: `mcp-name: io.github.chronostrophe/ctxbuf`
 
 ## Contributing
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) (24-hour review SLA, `/claim` workflow) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Pick any unassigned [`good first issue`](https://github.com/chronostrophe/ctxbuf/labels/good%20first%20issue) to get started.
+Contributions are welcome — **21 open [`good first issue`](https://github.com/chronostrophe/ctxbuf/labels/good%20first%20issue)s** are ready to pick up right now. Drop `/claim` on any unassigned issue (auto-assigned via GitHub Actions, 24-hour review SLA); see [CONTRIBUTING.md](CONTRIBUTING.md), [docs/adding-a-parser.md](docs/adding-a-parser.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ### Contributors
 
-- **@Prabhhx07** — `NO_COLOR`/TTY detection (`#21`) and synthetic redaction test cases (`#22`)
+- **@Prabhhx07** — `NO_COLOR`/TTY detection (`#21`), synthetic redaction tests (`#22`), `--json` CLI output (`#24`), and `CTXBUF_HOME`/`--home` store override (`#25`)
+- **@SuNeK9** — zero-lie non-zero exit fuzz/regression suite and `tee_filter`/`parse_log_text` fixes (`#33`)
+- **@liufei53434-ai** — real-world 9.27 MB pandas pytest log benchmark and preview recall finding (`#31`)
 
-*(Merged code, test, docs, and packaging PRs are credited here and in [CHANGELOG.md](CHANGELOG.md).)*
+*(Merged code, test, docs, and packaging PRs are credited here and in [CHANGELOG.md](CHANGELOG.md). Reciprocal directory badge PR `#23` by `@wilsonccccc` is noted separately in `CHANGELOG.md`.)*
 
 ## License
 
