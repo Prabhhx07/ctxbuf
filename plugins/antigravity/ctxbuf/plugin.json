@@ -2,7 +2,7 @@
   "name": "ctxbuf",
   "displayName": "ctxbuf",
   "version": "0.3.0",
-  "description": "Lossless, permission-safe, zero-lie local context buffer for AI coding agents: SQLite FTS5/zstd recall, DiagnosticParser + SARIF, ctxbuf:// resources, and bounded 8.8 KB MCP replies.",
+  "description": "Lossless, permission-safe, zero-lie local context buffer for AI coding agents: SQLite FTS5/zstd recall, DiagnosticParser + SARIF, readonly MCP profile, ctxbuf:// resources, and secret/SSRF/IPI guards.",
   "logo": "assets/logo.png",
   "author": {
     "name": "chronostrophe",

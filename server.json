@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.chronostrophe/ctxbuf",
-  "description": "Local indexed context buffer MCP server: SQLite FTS5/zstd recall and bounded agent tool output.",
+  "description": "Lossless, zero-lie local context buffer for AI coding agents: FTS5/zstd, SARIF & readonly MCP.",
   "repository": {
     "url": "https://github.com/chronostrophe/ctxbuf",
     "source": "github",
