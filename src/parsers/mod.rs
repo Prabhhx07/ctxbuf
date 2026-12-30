@@ -8,6 +8,7 @@
 pub mod cargo_rustc;
 pub mod generic;
 pub mod jest_vitest;
+pub mod jvm;
 pub mod playwright;
 pub mod pytest;
 pub mod tsc;
@@ -64,6 +65,7 @@ pub fn builtin_parsers() -> &'static [&'static dyn DiagnosticParser] {
         &jest_vitest::JestVitestParser,
         &playwright::PlaywrightParser,
         &pytest::PytestParser,
+        &jvm::JvmParser,
         &generic::GenericParser,
     ]
 }
